@@ -120,7 +120,7 @@
       the battle cannot be paused.</p>
       <p><b>Morale:</b> Formations hold until ~20% strength remains, then scatter; below ~10% they run.
       Broken formations shock nearby Roman units – but the Triarii are anchored and take half the shock.
-      Beware the lake in the centre: it splits the field.</p>
+      Beware the terrain: lakes and boulders cannot be crossed, forests slow the march.</p>
       <p><b>Score:</b> Battle bonuses + banked VP. A lost battle ends the campaign and your score is
       saved to the Hall of Fame.</p>
     </div>
@@ -339,9 +339,49 @@ const FORM_INFO = {
   skirmish: 'SKIRMISH - loose rabble: no formation perks, everyone fights alone.',
 };
 
-// lake in the middle of the field - troops must go around it
-const OBST = { x: W*0.56, y: H/2, rx: 100, ry: 75 };
-function inObst(x,y,b){ b = b || 0; const dx=(x-OBST.x)/(OBST.rx+b), dy=(y-OBST.y)/(OBST.ry+b); return dx*dx+dy*dy < 1; }
+/* ---------- battlefield terrain: a random field is generated for every battle ----------
+   blocks (lakes / boulders) are impassable; forests slow movement down. */
+let terrain = { blocks: [], forests: [] };
+function genTerrain(){
+  const blocks = [], forests = [];
+  const kinds = ['open','lake','rocks','lake_rocks','forest_lake','forest_rock','double_lake'];
+  const kind = kinds[(Math.random()*kinds.length)|0];
+  const midX = () => 380 + Math.random()*300;   // keep clear of the deploy zone and enemy edge
+  const midY = () => 110 + Math.random()*(H-220);
+  const lake = (big) => blocks.push({ type:'lake', x: midX(), y: midY(), rx: (big?75:55)+Math.random()*45, ry: 38+Math.random()*40 });
+  const rock = () => blocks.push({ type:'rock', x: midX(), y: midY(), rx: 22+Math.random()*22, ry: 18+Math.random()*16 });
+  const forest = () => forests.push({ x: midX(), y: midY(), rx: 55+Math.random()*45, ry: 32+Math.random()*30 });
+  if (kind==='lake' || kind==='lake_rocks' || kind==='forest_lake') lake(true);
+  if (kind==='double_lake') { lake(false); lake(false); }
+  if (kind==='lake_rocks') { rock(); rock(); }
+  if (kind==='rocks') { for (let i=0;i<4;i++) rock(); }
+  if (kind==='forest_rock') { forest(); rock(); }
+  if (kind==='forest_lake') forest();
+  terrain = { blocks, forests };
+}
+function inObst(x,y,b){ b = b || 0;
+  for (const o of terrain.blocks){
+    const dx=(x-o.x)/(o.rx+b), dy=(y-o.y)/(o.ry+b);
+    if (dx*dx+dy*dy < 1) return true;
+  }
+  return false;
+}
+function nearestBlock(x,y,b){ b = b || 0;
+  let best=null, bd=1e9;
+  for (const o of terrain.blocks){
+    const dx=(x-o.x)/(o.rx+b), dy=(y-o.y)/(o.ry+b);
+    const d = dx*dx+dy*dy;
+    if (d<bd){ bd=d; best=o; }
+  }
+  return best;
+}
+function inForest(x,y){
+  for (const f of terrain.forests){
+    const dx=(x-f.x)/f.rx, dy=(y-f.y)/f.ry;
+    if (dx*dx+dy*dy < 1) return true;
+  }
+  return false;
+}
 
 let state = 'setup';       // setup | battle | end
 let units = [];            // player deployment entries (built from campaign.army)
@@ -356,6 +396,7 @@ function startDeployment(){
   battleEnemyIdx = campaign.battleIndex;
   enemyPlan = enemy.comp;
   enemyLabel = enemy.name.split(' ')[0].toUpperCase();
+  genTerrain();   // a fresh random battlefield for every battle
   state = 'setup';
   // numerals only when two squads would otherwise share the same name
   const nameCounts = {};
@@ -589,9 +630,11 @@ function startBattle() {
     s.arrowCd = 40 + Math.random()*60;
     s.speed = TYPES[s.type].speed;
   });
-  const hasRanged = soldiers.some(s=>s.ranged);
-  $('banner').textContent = hasRanged
-    ? 'Beware - enemy skirmishers hold their flank. The lake in the centre splits the field.'
+  const hasWater = terrain.blocks.some(b=>b.type==='lake');
+  const hasForest = terrain.forests.length > 0;
+  $('banner').textContent =
+    hasWater ? 'Mind the water - lakes and boulders block movement, forests slow the march. No pause once the horns sound.'
+    : hasForest ? 'Forest patches will slow the march - lakes and boulders cannot be crossed. No pause once the horns sound.'
     : 'The horns sound! The lines are committed - there is no recall now.';
   gaulStart = soldiers.filter(s=>s.team==='gaul').length;
   romanStart = soldiers.filter(s=>s.team==='roman').length;
@@ -654,11 +697,35 @@ function step(dt) {
     bu.mover.rockT = inObst(bu.mover.x, bu.mover.y, 20) ? (bu.mover.rockT||0)+dt : 0;
     if (bu.mover.rockT > 60) { bu.mover.obstSide = Math.random()<0.5 ? 1 : -1; bu.mover.rockT = 0; }
     const dist = Math.sqrt(bd);
+    // STALL WATCHDOG: if the unit has not closed on the enemy for a long stretch,
+    // it is probably stuck against terrain - commit to marching around the blocking obstacle.
+    if (!bu.mover.prog) bu.mover.prog = { dist: 1e9, t: 0 };
+    if (dist < bu.mover.prog.dist - 8) { bu.mover.prog.dist = dist; bu.mover.prog.t = 0; }
+    else bu.mover.prog.t += dt;
+    if (bu.mover.prog.t > 300 && !bu.mover.wp) {
+      const o = nearestBlock(bu.mover.x, bu.mover.y, 10);
+      if (o) {
+        const dir = (bu.team === 'roman') ? 1 : -1;
+        const side = (bu.mover.y < o.y ? -1 : 1);
+        bu.mover.wp = { x: o.x + dir*(o.rx+50), y: o.y + side*(o.ry+45) };
+      }
+      bu.mover.prog = { dist: 1e9, t: 0 };
+    }
     if (dist > 8) {
+      let mx, my;
+      if (bu.mover.wp) {
+        // unstuck detour: march around the obstacle, then resume the advance
+        const wdx = bu.mover.wp.x - bu.mover.x, wdy = bu.mover.wp.y - bu.mover.y;
+        const wl = Math.hypot(wdx, wdy) || 1;
+        if (wl < 25 || (bu.team==='roman' ? bu.mover.x > bu.mover.wp.x : bu.mover.x < bu.mover.wp.x)) bu.mover.wp = null;
+        mx = wdx/wl; my = wdy/wl;
+      } else {
+        const ang = Math.atan2(best.y-bu.mover.y, best.x-bu.mover.x);
+        mx = Math.cos(ang); my = Math.sin(ang);
+      }
       const slow = Math.min(...aliveM.map(m=>m.speed));
       const march = bu.formation === 'column' ? 1.35 : 1;
-      const ang = Math.atan2(best.y-bu.mover.y, best.x-bu.mover.x);
-      tryMove(bu.mover, Math.cos(ang)*slow*1.5*dt*march, Math.sin(ang)*slow*1.5*dt*march);
+      tryMove(bu.mover, mx*slow*1.5*dt*march, my*slow*1.5*dt*march);
     }
     // FRONT-RANK ROTATION
     if (dist <= 40) {
@@ -743,6 +810,33 @@ function step(dt) {
     }
 
     const dist = Math.hypot(tgt.x - s.x, tgt.y - s.y);
+
+    // STALL WATCHDOG for individual fighters: if not closing on the target for a
+    // long stretch, detour around the blocking obstacle instead of hugging it.
+    if (!s.ranged) {
+      if (!s.prog) s.prog = { dist: 1e9, t: 0 };
+      if (dist < s.prog.dist - 8) { s.prog.dist = dist; s.prog.t = 0; }
+      else s.prog.t += dt;
+      if (s.prog.t > 300 && !s.wp) {
+        const o = nearestBlock(s.x, s.y, 10);
+        if (o) {
+          const dir = (s.team === 'roman') ? 1 : -1;
+          const side = (s.y < o.y ? -1 : 1);
+          s.wp = { x: o.x + dir*(o.rx+45), y: o.y + side*(o.ry+40) };
+        }
+        s.prog = { dist: 1e9, t: 0 };
+      }
+      if (s.wp) {
+        const wdx = s.wp.x - s.x, wdy = s.wp.y - s.y, wl = Math.hypot(wdx, wdy) || 1;
+        if (wl < 22 || (s.team==='roman' ? s.x > s.wp.x : s.x < s.wp.x)) { s.wp = null; s.tgt = best; s.retarget = 600; }
+        else {
+          s.dirx = wdx/wl; s.diry = wdy/wl;
+          const v = s.speed * 1.6 * dt;
+          tryMove(s, s.dirx*v, s.diry*v);
+          continue;
+        }
+      }
+    }
     if (s.ranged) {
       s.dirx = -1; s.diry = 0;
       if (dist < 70) {
@@ -782,10 +876,13 @@ function step(dt) {
 }
 
 function tryMove(s, dx, dy) {
+  if (inForest(s.x, s.y)) { dx *= 0.6; dy *= 0.6; }  // forest slows movement
   if (s.obstSide !== null && !inObst(s.x, s.y, 20)) s.obstSide = null;
   let nx = s.x + dx, ny = s.y + dy;
   if (inObst(nx, ny, 6)) {
-    const rx = (s.x - OBST.x)/OBST.rx, ry = (s.y - OBST.y)/OBST.ry;
+    const o = nearestBlock(s.x, s.y, 0);
+    if (!o) return;
+    const rx = (s.x - o.x)/o.rx, ry = (s.y - o.y)/o.ry;
     const nl = Math.hypot(rx, ry) || 1;
     if (s.obstSide === null) {
       const tx = -ry/nl, ty = rx/nl;
@@ -939,64 +1036,73 @@ function draw() {
   ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
   ctx.fillStyle='rgba(0,0,0,0.07)';
   for (let i=0;i<60;i++){ const x=(i*137)%W, y=(i*89)%H; ctx.fillRect(x,y,8+i%5,3); }
-  // lake - depth gradient, sandy shore, animated ripples and shoreline reeds
-  ctx.save();
-  const t = performance.now()/1000;
-  // damp sand shore
-  ctx.fillStyle='#8a7a52';
-  ctx.beginPath(); ctx.ellipse(OBST.x, OBST.y+4, OBST.rx+12, OBST.ry+9, 0, 0, 7); ctx.fill();
-  ctx.fillStyle='#9a8a62';
-  ctx.beginPath(); ctx.ellipse(OBST.x, OBST.y+2, OBST.rx+7, OBST.ry+5, 0, 0, 7); ctx.fill();
-  // water body with depth gradient
-  const wg = ctx.createRadialGradient(OBST.x-OBST.rx*0.25, OBST.y-OBST.ry*0.25, OBST.rx*0.1, OBST.x, OBST.y, OBST.rx);
-  wg.addColorStop(0,'#7aa8c9'); wg.addColorStop(0.55,'#4a7aa5'); wg.addColorStop(1,'#2d4a66');
-  ctx.fillStyle = wg;
-  ctx.beginPath(); ctx.ellipse(OBST.x, OBST.y, OBST.rx, OBST.ry, 0, 0, 7); ctx.fill();
-  // clip further drawing to the lake
-  ctx.save();
-  ctx.beginPath(); ctx.ellipse(OBST.x, OBST.y, OBST.rx, OBST.ry, 0, 0, 7); ctx.clip();
-  // sun glint sweeping across the surface
-  const gx = OBST.x + Math.sin(t*0.4)*OBST.rx*0.45;
-  ctx.fillStyle='rgba(240,240,220,0.10)';
-  ctx.beginPath(); ctx.ellipse(gx, OBST.y-OBST.ry*0.2, OBST.rx*0.5, OBST.ry*0.22, 0, 0, 7); ctx.fill();
-  // animated expanding ripple rings
-  for (let k=0;k<3;k++){
-    const p = ((t*0.13 + k/3) % 1);
-    const rr = OBST.rx*0.15 + p*OBST.rx*0.75;
-    ctx.strokeStyle = `rgba(255,255,255,${0.22*(1-p)})`;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.ellipse(OBST.x, OBST.y, rr, rr*OBST.ry/OBST.rx, 0, 0, 7); ctx.stroke();
-  }
-  // gentle wave strokes
-  ctx.strokeStyle='rgba(255,255,255,0.14)'; ctx.lineWidth=1.2;
-  for (let k=0;k<4;k++){
-    const wy = OBST.y - OBST.ry*0.6 + k*OBST.ry*0.4 + Math.sin(t*0.8+k)*2;
-    ctx.beginPath();
-    ctx.moveTo(OBST.x-OBST.rx, wy);
-    ctx.quadraticCurveTo(OBST.x, wy+4, OBST.x+OBST.rx, wy);
-    ctx.stroke();
-  }
-  ctx.restore();
-  // shoreline reeds (deterministic placement)
-  ctx.strokeStyle='#4a6a35'; ctx.lineWidth=1.6;
-  [[-0.95,-0.55],[-0.7,-0.85],[-1.0,0.15],[0.82,-0.8],[1.02,0.35],[0.6,0.95],[-0.45,0.98]].forEach(([fx,fy])=>{
-    const bx = OBST.x + OBST.rx*fx*0.99, by = OBST.y + OBST.ry*fy*0.99;
-    for (let k=-1;k<=1;k++){
-      ctx.beginPath(); ctx.moveTo(bx+k*3, by);
-      ctx.quadraticCurveTo(bx+k*3+1, by-6, bx+k*4, by-11-Math.abs(k)*-2);
-      ctx.stroke();
+  // terrain: forests (slowing), lakes and boulders (impassable)
+  terrain.forests.forEach(f => {
+    ctx.fillStyle='#3d5428';
+    ctx.beginPath(); ctx.ellipse(f.x,f.y,f.rx,f.ry,0,0,7); ctx.fill();
+    ctx.strokeStyle='#2d421f'; ctx.lineWidth=2; ctx.stroke();
+    for (let i=0;i<16;i++){
+      const a=i*2.39996, r=0.88*Math.sqrt(((i*29)%13)/13);
+      const tx=f.x+Math.cos(a)*r*f.rx, ty=f.y+Math.sin(a)*r*f.ry;
+      ctx.fillStyle='#243d18'; ctx.beginPath(); ctx.arc(tx,ty,4.2,0,7); ctx.fill();
+      ctx.fillStyle='#3f5a2a'; ctx.beginPath(); ctx.arc(tx-1.4,ty-1.6,2.2,0,7); ctx.fill();
     }
   });
-  // rim light on the near shore
-  ctx.strokeStyle='rgba(230,230,210,0.4)'; ctx.lineWidth=2;
-  ctx.beginPath(); ctx.ellipse(OBST.x, OBST.y, OBST.rx*0.93, OBST.ry*0.9, 0, 0, Math.PI*2); ctx.stroke();
-  ctx.strokeStyle='#2d4a66'; ctx.lineWidth=3;
-  ctx.beginPath(); ctx.ellipse(OBST.x, OBST.y, OBST.rx, OBST.ry, 0, 0, 7); ctx.stroke();
-  ctx.fillStyle='#e8dcc0'; ctx.font='italic 11px Georgia'; ctx.textAlign='center';
-  ctx.fillStyle='rgba(20,14,8,0.5)'; ctx.fillRect(OBST.x-24, OBST.y-OBST.ry-20, 48, 14);
-  ctx.fillStyle='#e8dcc0'; ctx.fillText('Lacus', OBST.x, OBST.y-OBST.ry-9);
-  ctx.textAlign='left';
-  ctx.restore();
+  terrain.blocks.forEach(o => {
+    if (o.type === 'lake') {
+      // damp sand shore
+      ctx.fillStyle='#8a7a52';
+      ctx.beginPath(); ctx.ellipse(o.x, o.y+4, o.rx+12, o.ry+9, 0, 0, 7); ctx.fill();
+      ctx.fillStyle='#9a8a62';
+      ctx.beginPath(); ctx.ellipse(o.x, o.y+2, o.rx+7, o.ry+5, 0, 0, 7); ctx.fill();
+      // water with depth gradient
+      const wg = ctx.createRadialGradient(o.x-o.rx*0.25, o.y-o.ry*0.25, o.rx*0.1, o.x, o.y, o.rx);
+      wg.addColorStop(0,'#7aa8c9'); wg.addColorStop(0.55,'#4a7aa5'); wg.addColorStop(1,'#2d4a66');
+      ctx.fillStyle = wg;
+      ctx.beginPath(); ctx.ellipse(o.x, o.y, o.rx, o.ry, 0, 0, 7); ctx.fill();
+      // still-water wave strokes
+      ctx.strokeStyle='rgba(255,255,255,0.13)'; ctx.lineWidth=1.2;
+      for (let k=0;k<3;k++){
+        const wy = o.y - o.ry*0.5 + k*o.ry*0.45;
+        ctx.beginPath();
+        ctx.moveTo(o.x-o.rx*0.8, wy);
+        ctx.quadraticCurveTo(o.x, wy+4, o.x+o.rx*0.8, wy);
+        ctx.stroke();
+      }
+      // shoreline reeds
+      ctx.strokeStyle='#4a6a35'; ctx.lineWidth=1.6;
+      [[-0.95,-0.55],[-0.7,-0.85],[1.02,0.35],[-0.45,0.98],[0.82,-0.8]].forEach(([fx,fy])=>{
+        const bx = o.x + o.rx*fx*0.99, by = o.y + o.ry*fy*0.99;
+        for (let k=-1;k<=1;k++){
+          ctx.beginPath(); ctx.moveTo(bx+k*3, by);
+          ctx.quadraticCurveTo(bx+k*3+1, by-6, bx+k*4, by-11);
+          ctx.stroke();
+        }
+      });
+      // rim light and outline
+      ctx.strokeStyle='rgba(230,230,210,0.4)'; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.ellipse(o.x, o.y, o.rx*0.93, o.ry*0.9, 0, 0, Math.PI*2); ctx.stroke();
+      ctx.strokeStyle='#2d4a66'; ctx.lineWidth=3;
+      ctx.beginPath(); ctx.ellipse(o.x, o.y, o.rx, o.ry, 0, 0, 7); ctx.stroke();
+      // label
+      ctx.fillStyle='rgba(20,14,8,0.5)'; ctx.fillRect(o.x-24, o.y-o.ry-20, 48, 14);
+      ctx.fillStyle='#e8dcc0'; ctx.font='italic 11px Georgia'; ctx.textAlign='center';
+      ctx.fillText('Lacus', o.x, o.y-o.ry-9);
+      ctx.textAlign='left';
+    } else {
+      // boulder
+      ctx.fillStyle='rgba(60,54,40,0.3)';
+      ctx.beginPath(); ctx.ellipse(o.x+3, o.y+4, o.rx, o.ry, 0, 0, 7); ctx.fill();
+      ctx.fillStyle='#6e6a60';
+      ctx.beginPath(); ctx.ellipse(o.x, o.y, o.rx, o.ry, 0, 0, 7); ctx.fill();
+      ctx.fillStyle='#8a8578';
+      ctx.beginPath(); ctx.ellipse(o.x-o.rx*0.2, o.y-o.ry*0.25, o.rx*0.6, o.ry*0.55, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle='#4a463c'; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.ellipse(o.x, o.y, o.rx, o.ry, 0, 0, 7); ctx.stroke();
+      ctx.strokeStyle='rgba(255,255,255,0.15)'; ctx.lineWidth=1.2;
+      ctx.beginPath(); ctx.moveTo(o.x-o.rx*0.4, o.y-o.ry*0.1); ctx.lineTo(o.x+o.rx*0.3, o.y-o.ry*0.3); ctx.stroke();
+    }
+  });
   if (state==='setup') {
     ctx.fillStyle='rgba(212,175,55,0.10)';
     ctx.fillRect(0,0,DEPLOY_X,H);
@@ -1007,7 +1113,7 @@ function draw() {
     ctx.fillStyle='#d4af37'; ctx.font='italic 13px Georgia';
     ctx.fillText('ROMAN DEPLOYMENT ZONE', 60, 22);
     ctx.fillStyle='#a89878'; ctx.font='italic 12px Georgia';
-    ctx.fillText('The enemy musters beyond the lake \u2192', DEPLOY_X+40, H-12);
+    ctx.fillText('The enemy musters beyond the terrain \u2192', DEPLOY_X+40, H-12);
     units.forEach(u => {
       if (u.x===null) return;
       const offs = formationOffsets(u.count, u.formation, 11);
