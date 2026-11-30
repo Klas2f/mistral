@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ROMA BELlica - Field Battle Prototype</title>
+<style>
+  :root { font-family: Georgia, 'Times New Roman', serif; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #2b2118; color: #e8dcc0; display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 10px; }
+  h1 { font-size: 22px; letter-spacing: 3px; color: #d4af37; margin: 6px 0 2px; text-transform: uppercase; }
+  #subtitle { font-size: 12px; color: #a89878; margin-bottom: 8px; font-style: italic; }
+  #wrap { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+  #board { background: #6b7a4a; border: 4px solid #8a6d3b; box-shadow: 0 0 0 3px #4a3a20, 0 8px 24px rgba(0,0,0,.5); cursor: default; }
+  #board.drop-ok { cursor: copy; }
+  #side { width: 240px; display: flex; flex-direction: column; gap: 8px; }
+  .card { background: #3a2e1e; border: 2px solid #8a6d3b; border-radius: 6px; padding: 8px; }
+  .card h3 { font-size: 14px; color: #d4af37; letter-spacing: 1px; }
+  .card.draggable { cursor: grab; }
+  .card.placed { border-color: #d4af37; }
+  .stats { font-size: 11px; color: #bfae8a; margin: 3px 0; }
+  .formrow { display: flex; gap: 4px; margin-top: 5px; }
+  .fbtn { flex: 1; font-size: 10px; padding: 4px 2px; background: #55432a; color: #e8dcc0; border: 1px solid #8a6d3b; border-radius: 3px; cursor: pointer; font-family: inherit; }
+  .fbtn.active { background: #d4af37; color: #2b2118; font-weight: bold; }
+  .fbtn:disabled { opacity: .4; cursor: default; }
+  #playbtn { margin-top: 4px; padding: 12px; font-size: 16px; font-weight: bold; letter-spacing: 3px; background: #7a1f1f; color: #f5e6c8; border: 2px solid #d4af37; border-radius: 6px; cursor: pointer; font-family: inherit; }
+  #playbtn:disabled { background: #4a3a2a; color: #7a6a4a; cursor: not-allowed; }
+  #playbtn:not(:disabled):hover { background: #9a2a2a; }
+  #banner { text-align: center; font-size: 13px; min-height: 18px; color: #c9b98a; margin-top: 6px; }
+  #overlay { position: fixed; inset: 0; background: rgba(20,14,8,.85); display: none; align-items: center; justify-content: center; z-index: 10; }
+  #overlay .panel { background: #3a2e1e; border: 3px solid #d4af37; border-radius: 10px; padding: 30px 50px; text-align: center; }
+  #overlay h2 { font-size: 42px; letter-spacing: 6px; margin-bottom: 14px; }
+  #overlay .win { color: #d4af37; } #overlay .lose { color: #c0392b; }
+  #overlay table { margin: 0 auto 18px; border-collapse: collapse; font-size: 14px; }
+  #overlay td, #overlay th { padding: 4px 14px; border-bottom: 1px solid #55432a; text-align: left; }
+  #overlay button { padding: 10px 26px; font-size: 14px; background: #d4af37; color: #2b2118; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; font-family: inherit; }
+  .legend { font-size: 10px; color: #8a7a5a; margin-top: 4px; }
+</style>
+</head>
+<body>
+<h1>&#9876; Roma Bell&#239;ca &#9876;</h1>
+<div id="subtitle">Field Battle Prototype - Drag your legion onto the field, choose formations, then sound the advance.</div>
+<div id="wrap">
+  <canvas id="board" width="880" height="560"></canvas>
+  <div id="side"></div>
+</div>
+<div id="banner">Deploy all three units inside the marked zone, then press PLAY. The battle cannot be paused.</div>
+
+<div id="overlay"><div class="panel">
+  <h2 id="ovtitle"></h2>
+  <table id="ovtable"></table>
+  <button onclick="location.reload()">Fight Again</button>
+</div></div>
+
+<script>
+const canvas = document.getElementById('board'), ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const DEPLOY_X = 330; // right edge of deployment zone
+
+const TYPES = {
+  hastati:  { label:'Hastati',   color:'#4a8a3a', dark:'#2d5a20', hp:11, atk:2.3, speed:1.25, shield:'#c0392b', desc:'Young levies. Fast, aggressive, numerous.' },
+  principes:{ label:'Principes', color:'#3a6ea5', dark:'#22466b', hp:15, atk:3.0, speed:1.0,  shield:'#c0392b', desc:'Veteran heavy infantry. The backbone of the line.' },
+  triarii:  { label:'Triarii',   color:'#8a5a3a', dark:'#5a3a22', hp:21, atk:3.4, speed:0.75, shield:'#a9853a', desc:'Senior spearmen. Slow, near unbreakable.' },
+  // enemy (Gallic warband)
+  warrior:  { label:'Gallic Warrior', color:'#7a7a72', dark:'#4a4a42', hp:8,  atk:1.7, speed:1.15, shield:'#6b4a3a' },
+  noble:    { label:'Gallic Noble',   color:'#9a6a3a', dark:'#5a3a20', hp:15, atk:2.3, speed:0.95, shield:'#8a4a2a' },
+  archer:   { label:'Gallic Archer',  color:'#5a6a4a', dark:'#3a4a2a', hp:6,  atk:1.4, speed:1.1,  shield:'#4a3a2a' },
+};
+
+// formation perks - shown to the player, applied in combat
+const FORM_INFO = {
+  line:     'LINE - shield wall: -35% damage taken while packed together.',
+  column:   'COLUMN - fast march: +35% speed until first contact.',
+  wedge:    'WEDGE - shock charge: +60% damage in the opening seconds of melee.',
+  skirmish: 'SKIRMISH - loose rabble: no formation perks, everyone fights alone. Gauls excel at single combat.',
+};
+
+// rocky hill in the middle of the field - troops must go around it
+const OBST = { x: W*0.56, y: H/2, rx: 100, ry: 75 };
+function inObst(x,y,b){ b = b || 0; const dx=(x-OBST.x)/(OBST.rx+b), dy=(y-OBST.y)/(OBST.ry+b); return dx*dx+dy*dy < 1; }
+
+let difficulty = 'normal';
+const DIFFS = {
+  normal:    { label:'NORMAL',    warriors:[36,36], nobles:24, archers:0  },
+  hard:      { label:'HARD',      warriors:[44,44], nobles:30, archers:8  },
+  legendary: { label:'LEGENDARY', warriors:[52,52], nobles:38, archers:14 },
+};
+
+let state = 'setup';
+let units = [
+  { id:0, type:'hastati',   count:40, formation:'line',   x:null, y:null },
+  { id:1, type:'principes', count:30, formation:'line',   x:null, y:null },
+  { id:2, type:'triarii',   count:20, formation:'column', x:null, y:null },
+];
+let soldiers = [], corpses = [], arrows = [], gaulStart = 0, romanStart = 0, routed = { roman:false, gaul:false }, dragUnit = null, dragFromBoard = false, mouse = {x:0,y:0};
+
+/* ---------- sidebar ---------- */
+function buildSidebar() {
+  const side = document.getElementById('side');
+  side.innerHTML = '';
+  // difficulty selector
+  const dcard = document.createElement('div');
+  dcard.className = 'card';
+  dcard.innerHTML = `<h3>Difficulty</h3><div class="stats" id="diffinfo"></div><div class="formrow"></div>`;
+  const drow = dcard.querySelector('.formrow');
+  Object.keys(DIFFS).forEach(k => {
+    const b = document.createElement('button');
+    b.className = 'fbtn' + (difficulty===k ? ' active' : '');
+    b.textContent = DIFFS[k].label;
+    b.onclick = () => { if(state!=='setup')return; difficulty=k; buildSidebar(); };
+    drow.appendChild(b);
+  });
+  const d = DIFFS[difficulty];
+  dcard.querySelector('#diffinfo').textContent =
+    `Gauls: ${d.warriors[0]+d.warriors[1]} warriors, ${d.nobles} nobles` + (d.archers ? `, ${d.archers} archers` : ', no archers');
+  side.appendChild(dcard);
+  units.forEach(u => {
+    const t = TYPES[u.type];
+    const card = document.createElement('div');
+    card.className = 'card draggable' + (u.x!==null ? ' placed' : '');
+    card.draggable = true;
+    card.innerHTML = `<h3>${t.label} <span style="float:right;color:#c9b98a">${u.count} men</span></h3>
+      <div class="stats">${t.desc}</div>
+      <div class="stats" style="color:#d4af37">${FORM_INFO[u.formation]}</div>
+      <div class="stats">ATK ${t.atk} &nbsp; DEF HP ${t.hp} &nbsp; SPD ${t.speed}</div>
+      <div class="formrow"></div>`;
+    const row = card.querySelector('.formrow');
+    ['line','column','wedge','skirmish'].forEach(f => {
+      const b = document.createElement('button');
+      b.className = 'fbtn' + (u.formation===f ? ' active' : '');
+      b.textContent = f.toUpperCase();
+      b.onclick = (e) => { e.stopPropagation(); if(state!=='setup')return; u.formation=f; buildSidebar(); };
+      row.appendChild(b);
+    });
+    card.ondragstart = e => {
+      if (state!=='setup') { e.preventDefault(); return; }
+      dragUnit = u; dragFromBoard = false;
+      e.dataTransfer.setData('text/plain', 'unit'+u.id);
+    };
+    // clicking a placed unit picks it back up (drag on board)
+    card.ondragend = () => { if(state==='setup' && dragUnit && !dragFromBoard && !dropped) { /* stays */ } dropped=false; };
+    side.appendChild(card);
+  });
+  const play = document.createElement('button');
+  play.id = 'playbtn';
+  play.textContent = '&#9876; PLAY'.replace('&#9876;','');
+  play.innerHTML = '&#9876; PLAY';
+  play.disabled = !(units.every(u=>u.x!==null));
+  play.onclick = startBattle;
+  side.appendChild(play);
+  if (state === 'setup') draw(); // refresh markers, labels and difficulty preview
+}
+let dropped = false;
+
+/* ---------- formations ---------- */
+function formationOffsets(n, formation, spacing) {
+  const pts = [];
+  if (formation === 'column') {
+    const rank = Math.max(4, Math.round(Math.sqrt(n*1.8))); // deep
+    for (let i=0;i<n;i++){ const c=Math.floor(i/rank), r=i%rank; pts.push({x: -c*spacing*0.8, y:(r-(rank-1)/2)*spacing}); }
+  } else if (formation === 'wedge') {
+    const rows = Math.ceil((Math.sqrt(8*n+1)-1)/2);
+    let i=0;
+    for (let r=rows; r>=1 && i<n; r--) for (let k=0;k<r && i<n;k++,i++) pts.push({x:-(rows-r)*spacing*0.9, y:(k-(r-1)/2)*spacing});
+  } else if (formation === 'skirmish') { // loose sunflower scatter
+    for (let i=0;i<n;i++) { const r = spacing*1.3*Math.sqrt(i+0.5), a = i*2.39996; pts.push({x:Math.cos(a)*r, y:Math.sin(a)*r}); }
+  } else { // line: wide
+    const rank = Math.max(8, Math.round(Math.sqrt(n*0.55)));
+    for (let i=0;i<n;i++){ const c=Math.floor(i/rank), r=i%rank; pts.push({x: -c*spacing*0.8, y:(r-(rank-1)/2)*spacing}); }
+  }
+  return pts;
+}
+
+/* ---------- board events ---------- */
+function canvasPos(e){ const r=canvas.getBoundingClientRect(); return { x:(e.clientX-r.left)*(W/r.width), y:(e.clientY-r.top)*(H/r.height) }; }
+
+canvas.addEventListener('dragover', e => { e.preventDefault(); const p=canvasPos(e); canvas.className = (state==='setup' && dragUnit && p.x<DEPLOY_X) ? 'drop-ok':''; });
+canvas.addEventListener('dragleave', ()=> canvas.className='');
+canvas.addEventListener('drop', e => {
+  e.preventDefault(); canvas.className='';
+  if (state!=='setup' || !dragUnit) return;
+  const p = canvasPos(e);
+  if (p.x < DEPLOY_X && p.x>30 && p.y>30 && p.y<H-30) { dragUnit.x=p.x; dragUnit.y=p.y; dropped=true; buildSidebar(); draw(); }
+  dragUnit=null;
+});
+// pick up a placed unit by dragging it on the board
+let boardDragId = null;
+canvas.addEventListener('mousedown', e => {
+  if (state!=='setup') return;
+  const p = canvasPos(e);
+  const u = units.find(u => u.x!==null && Math.hypot(u.x-p.x,u.y-p.y) < 45);
+  if (u) { boardDragId = u.id; }
+});
+canvas.addEventListener('mousemove', e => {
+  const p = canvasPos(e); mouse = p;
+  if (boardDragId!==null) { const u=units.find(u=>u.id===boardDragId); if(u){u.x=p.x;u.y=Math.max(40,Math.min(H-40,p.y)); if(u.x>=DEPLOY_X) u.x=DEPLOY_X-10; if(u.x<30)u.x=30;} draw(); }
+});
+canvas.addEventListener('mouseup', ()=> { if(boardDragId!==null) draw(); boardDragId=null; });
+
+/* ---------- battle ---------- */
+function mkSoldier(team, type, x, y, formation) {
+  const t = TYPES[type];
+  return { team, type, x, y, hp:t.hp + Math.random()*3, atk:t.atk, speed:t.speed, alive:true, cd:0, dirx:1, diry:0, flash:0, obstSide:null, stuck:0,
+           formation: formation || null, combatT:0, everMelee:false, fled:false, free:false, kills:0, slot:null, unitRef:null, flee:false };
+}
+
+function alliesNear(s) {
+  let c = 0;
+  for (const a of soldiers) {
+    if (a !== s && a.alive && a.team === s.team && Math.hypot(a.x-s.x, a.y-s.y) < 15) c++;
+  }
+  return c;
+}
+
+function applyHit(att, def, base) {
+  let dmg = base;
+  if (att && att.formation === 'wedge' && att.combatT < 120) dmg *= 1.6;   // shock charge
+  if (def.formation === 'line' && alliesNear(def) >= 2) dmg *= 0.65;      // shield wall
+  if (att && att.team === 'gaul' && att.formation === 'skirmish') dmg *= 1.25; // gauls shine in single combat
+  def.hp -= dmg;
+  if (att) att.flash = 4;
+  if (def.hp <= 0) {
+    def.alive = false; corpses.push({x:def.x, y:def.y, t:1, team:def.team});
+    if (att) att.kills = (att.kills || 0) + 1;
+    if (def.unitRef) def.unitRef.morale -= def.unitRef.moralePerDeath;
+  }
+}
+
+let battleUnits = [];
+function spawnUnit(team, type, formation, x, y, n, mirror) {
+  const offs = formationOffsets(n, formation, 11);
+  const bu = { team, type, formation, members: [], mover: {x, y, obstSide:null, stuck:0}, dissolved:false };
+  offs.forEach(o => {
+    const slot = { dx: (mirror ? -o.x : o.x), dy: o.y };
+    const s = mkSoldier(team, type, x + slot.dx, y + slot.dy, formation);
+    s.slot = slot; s.unitRef = bu;
+    bu.members.push(s); soldiers.push(s);
+  });
+  bu.slots = bu.members.map(m => m.slot);
+  // per-unit morale: Triarii are anchored - they hold formation longer and flee later
+  const isTri = (team === 'roman' && type === 'triarii');
+  bu.fleeFrac = isTri ? 0.05 : 0.10;   // below 10% (Triarii 5%) of strength the unit runs
+  bu.breakFrac = isTri ? 0.10 : 0.20;  // formation holds until 20% (Triarii 10%) remain
+  bu.morale = 100;
+  bu.moralePerDeath = 100 / ((1 - bu.fleeFrac) * n);
+  battleUnits.push(bu);
+  return bu;
+}
+
+function startBattle() {
+  state = 'battle';
+  soldiers = []; corpses = []; arrows = []; battleUnits = [];
+  routed = { roman:false, gaul:false };
+  units.forEach(u => spawnUnit('roman', u.type, u.formation, u.x, u.y, u.count, false));
+  // Gallic warband scales with difficulty; archers from HARD
+  const d = DIFFS[difficulty];
+  spawnUnit('gaul','warrior','line',   W-120, 130,   d.warriors[0], true);
+  spawnUnit('gaul','warrior','line',   W-100, H/2,   d.warriors[1], true);
+  spawnUnit('gaul','noble',  'column', W-160, H-130, d.nobles,      true);
+  // Gauls deploy in formation shape but fight as individuals (skirmish) once battle begins
+  battleUnits.filter(bu=>bu.team==='gaul' || bu.formation==='skirmish').forEach(bu => {
+    bu.dissolved = true;
+    bu.members.forEach(m => { m.formation = 'skirmish'; m.free = true; });
+  });
+  if (d.archers > 0) {
+    for (let i=0;i<d.archers;i++) {
+      const a = mkSoldier('gaul','archer', W-30, 60 + i*(H-120)/Math.max(1,d.archers-1));
+      a.ranged = true; a.free = true; a.range = 270; a.arrowCd = 40 + Math.random()*60;
+      soldiers.push(a);
+    }
+    document.getElementById('banner').textContent = 'Beware - enemy archers hold their flank. The lake in the centre splits the field.';
+  } else {
+    document.getElementById('banner').textContent = 'The horns sound! The lines are committed - there is no recall now.';
+  }
+  gaulStart = soldiers.filter(s=>s.team==='gaul').length;
+  romanStart = soldiers.filter(s=>s.team==='roman').length;
+  buildSidebar();
+  requestAnimationFrame(loop);
+}
+
+let last = null;
+function loop(ts) {
+  if (last===null) last=ts;
+  const dt = Math.min(50, ts-last)/16.67; last=ts;
+  step(dt);
+  stepArrows(dt);
+  draw();
+  const romans = soldiers.filter(s=>s.team==='roman'&&s.alive).length;
+  const gauls  = soldiers.filter(s=>s.team==='gaul' &&s.alive).length;
+  if (romans===0 || gauls===0) { endBattle(romans>0); return; }
+  if (state==='battle') requestAnimationFrame(loop);
+}
+
+function step(dt) {
+  // a routed side dissolves all its formations into fleeing individuals
+  if (routed.gaul || routed.roman) {
+    battleUnits.forEach(bu => {
+      if (routed[bu.team] && !bu.dissolved) {
+        bu.dissolved = true;
+        bu.members.forEach(m => { if (m.alive) { m.formation='skirmish'; m.free = true; } });
+      }
+    });
+  }
+
+  // PASS 1: coherent units advance and fight as formations (until 20% strength remains)
+  for (const bu of battleUnits) {
+    if (bu.dissolved) continue;
+    const aliveM = bu.members.filter(m=>m.alive);
+    // UNIT FLEES: below 10% strength (Triarii 5%) or when its morale is spent
+    if (aliveM.length <= bu.members.length * bu.fleeFrac || (bu.team==='roman' && bu.morale <= 0)) {
+      bu.dissolved = true;
+      aliveM.forEach(m => { m.formation = 'skirmish'; m.free = true; m.flee = true; });
+      document.getElementById('banner').textContent = 'A unit\'s nerve fails - they run for the edge!';
+      continue;
+    }
+    // FORMATION BREAKS: hold until 20% (Triarii 10%) remain, then scatter into skirmish
+    if (aliveM.length <= bu.members.length * bu.breakFrac) {
+      bu.dissolved = true;
+      aliveM.forEach(m => { m.formation = 'skirmish'; m.free = true; m.flee = (bu.morale <= 0); });
+      // MORALE SHOCK: a broken formation shakes nearby Roman units badly; Triarii take half the shock
+      battleUnits.forEach(u2 => {
+        if (u2 === bu || u2.team !== 'roman' || u2.dissolved) return;
+        const d = Math.hypot(u2.mover.x-bu.mover.x, u2.mover.y-bu.mover.y);
+        const anchor = (u2.type === 'triarii') ? 0.5 : 1;
+        u2.morale -= (d < 200 ? 30 : 12) * anchor;
+      });
+      document.getElementById('banner').textContent = 'A formation is broken - the survivors scatter!';
+      continue;
+    }
+    let best=null, bd=1e9;
+    for (const e of soldiers) {
+      if (!e.alive || e.team===bu.team) continue;
+      const d = (e.x-bu.mover.x)**2 + (e.y-bu.mover.y)**2;
+      if (d<bd) { bd=d; best=e; }
+    }
+    if (!best) continue;
+    // if the whole formation circles the rock too long, re-commit to a random side
+    bu.mover.rockT = inObst(bu.mover.x, bu.mover.y, 20) ? (bu.mover.rockT||0)+dt : 0;
+    if (bu.mover.rockT > 60) { bu.mover.obstSide = Math.random()<0.5 ? 1 : -1; bu.mover.rockT = 0; }
+    const dist = Math.sqrt(bd);
+    // advance until the front rank is in melee range
+    if (dist > 8) {
+      const slow = Math.min(...aliveM.map(m=>m.speed));
+      const march = bu.formation === 'column' ? 1.35 : 1;
+      const ang = Math.atan2(best.y-bu.mover.y, best.x-bu.mover.x);
+      tryMove(bu.mover, Math.cos(ang)*slow*1.5*dt*march, Math.sin(ang)*slow*1.5*dt*march);
+    }
+    // FRONT-RANK ROTATION: when a man in the front rank falls, the man behind steps into his slot
+    if (dist <= 40) {
+      const slotsF = bu.slots.slice().sort((a,b)=>b.dx-a.dx); // front slots first
+      const byFront = aliveM.slice().sort((a,b)=>b.slot.dx-a.slot.dx);
+      byFront.forEach((m,i)=>{ m.slot = slotsF[i] || m.slot; });
+    }
+    for (const m of aliveM) {
+      m.cd -= dt;
+      m.flash = Math.max(0, m.flash - dt*0.1);
+      const sx = bu.mover.x + m.slot.dx, sy = bu.mover.y + m.slot.dy;
+      let eb=null, ed=1e9;
+      for (const e of soldiers) {
+        if (!e.alive || e.team===bu.team) continue;
+        const d = (e.x-sx)**2 + (e.y-sy)**2;
+        if (d<ed) { ed=d; eb=e; }
+      }
+      if (eb && Math.sqrt(ed) <= 12) {
+        m.everMelee = true; m.combatT += dt;
+        m.dirx = eb.x-m.x; m.diry = eb.y-m.y;
+        if (m.cd <= 0) { m.cd = 30 + Math.random()*20; applyHit(m, eb, m.atk*(0.7+Math.random()*0.6)); }
+      } else {
+        const ddx=sx-m.x, ddy=sy-m.y, dl=Math.hypot(ddx,ddy);
+        if (dl > 2) {
+          const stepv = Math.min(dl, m.speed*2*dt);
+          m.dirx = ddx/dl; m.diry = ddy/dl;
+          tryMove(m, m.dirx*stepv, m.diry*stepv);
+        }
+      }
+    }
+  }
+
+  // BROKEN UNITS: if their morale later collapses, the scattered survivors flee too
+  battleUnits.forEach(bu => {
+    if (bu.team === 'roman' && bu.dissolved && !bu.moraleFled && bu.morale <= 0) {
+      bu.moraleFled = true;
+      bu.members.forEach(m => { if (m.alive) { m.formation='skirmish'; m.free = true; m.flee = true; } });
+      document.getElementById('banner').textContent = 'The scattered survivors lose heart and run!';
+    }
+  });
+
+  // PASS 2: free agents (skirmishers, shattered formations, archers, routed troops)
+  for (const s of soldiers) {
+    if (!s.alive || !s.free) continue;
+    // find nearest living enemy
+    let best=null, bd=1e9;
+    for (const e of soldiers) {
+      if (e.team===s.team || !e.alive) continue;
+      const d = (e.x-s.x)**2 + (e.y-s.y)**2;
+      if (d<bd) { bd=d; best=e; }
+    }
+    if (!best) continue;
+    s.cd -= dt;
+    s.flash = Math.max(0, s.flash - dt*0.1);
+
+    // MORALE: routed troops and men whose unit broke them flee toward their own edge
+    if ((routed[s.team] || s.flee) && !s.ranged) {
+      const dir = s.team === 'roman' ? -1 : 1;
+      s.dirx = dir; s.diry = 0;
+      tryMove(s, dir * s.speed * 2.2 * dt, (Math.random()-0.5)*s.speed*dt);
+      if (s.x <= 8 || s.x >= W-8) { s.alive = false; s.fled = true; }
+      continue;
+    }
+
+    // TARGET LOCK: commit to one foe for a good stretch before re-aiming,
+    // so troops don't flip direction every frame around the rock.
+    s.retarget = (s.retarget === undefined ? 0 : s.retarget) - dt;
+    if (!s.tgt || !s.tgt.alive || s.retarget <= 0) { s.tgt = best; s.retarget = 600; }
+    const tgt = s.tgt;
+
+    // BREAKOUT WANDER: if hugging the rock too long without progress,
+    // run in a randomized direction (biased toward the enemy side) before resuming.
+    if (s.wanderT > 0) {
+      s.wanderT -= dt;
+      const v = s.speed * 1.4 * dt;
+      tryMove(s, Math.cos(s.wander)*v, Math.sin(s.wander)*v);
+      continue;
+    }
+    s.rockT = inObst(s.x, s.y, 16) ? (s.rockT || 0) + dt : 0;
+    if (s.rockT > 45) {
+      s.wander = (s.team==='roman' ? 0 : Math.PI) + (Math.random()-0.5)*1.6;
+      s.wanderT = 35;
+      s.rockT = 0;
+      s.obstSide = Math.random() < 0.5 ? 1 : -1; // re-commit to a random side
+      s.retarget = 0; // re-aim once the run is over
+    }
+
+    const dist = Math.hypot(tgt.x - s.x, tgt.y - s.y);
+    if (s.ranged) {
+      // archer: keep distance, shoot volleys, flee from melee
+      s.dirx = -1; s.diry = 0;
+      if (dist < 70) {
+        const v = s.speed * 1.5 * dt;
+        tryMove(s, -s.speed*1.8*dt, (Math.random()-0.5)*v);
+      }
+      s.arrowCd -= dt;
+      if (s.arrowCd <= 0 && dist < s.range) {
+        s.arrowCd = 55 + Math.random()*50;
+        arrows.push({ x:s.x, y:s.y, tgt:tgt, tx:tgt.x, ty:tgt.y, dmg:s.atk*(0.8+Math.random()*0.8), life:120, src:s });
+      }
+      continue;
+    }
+    if (dist > 11) {
+      const jitter = (Math.random()-0.5)*0.25;
+      const ang = Math.atan2(tgt.y-s.y, tgt.x-s.x) + jitter;
+      s.dirx = Math.cos(ang); s.diry = Math.sin(ang);
+      // COLUMN perk: fast march until first contact
+      const march = (s.formation === 'column' && !s.everMelee) ? 1.35 : 1;
+      const v = s.speed * 1.6 * dt * march;
+      tryMove(s, s.dirx*v, s.diry*v);
+    } else {
+      s.everMelee = true;
+      s.combatT += dt;
+      s.dirx = tgt.x-s.x; s.diry = tgt.y-s.y;
+      if (s.cd <= 0) {
+        s.cd = 30 + Math.random()*20;
+        applyHit(s, tgt, s.atk * (0.7 + Math.random()*0.6));
+      }
+    }
+  }
+  // rout checks: a side that has lost most of its strength breaks and flees
+  const aliveRomans = soldiers.filter(s=>s.alive && s.team==='roman').length;
+  const aliveGauls  = soldiers.filter(s=>s.alive && s.team==='gaul').length;
+  const banner = document.getElementById('banner');
+  if (!routed.gaul && aliveGauls < gaulStart * 0.45) { routed.gaul = true; banner.textContent = 'The Gallic warband breaks - they are running!'; }
+  if (!routed.roman && aliveRomans < romanStart * 0.30) { routed.roman = true; banner.textContent = 'Discipline fails - the legion is breaking!'; }
+}
+
+function tryMove(s, dx, dy) {
+  // once clear of the rock, forget any cached detour side
+  if (s.obstSide !== null && !inObst(s.x, s.y, 20)) s.obstSide = null;
+  let nx = s.x + dx, ny = s.y + dy;
+  if (inObst(nx, ny, 6)) {
+    // commit to ONE fixed tangent direction around the rock (per soldier)
+    const rx = (s.x - OBST.x)/OBST.rx, ry = (s.y - OBST.y)/OBST.ry;
+    const nl = Math.hypot(rx, ry) || 1;
+    if (s.obstSide === null) {
+      const tx = -ry/nl, ty = rx/nl;
+      s.obstSide = (tx*dx + ty*dy >= 0) ? 1 : -1;
+    }
+    const v = Math.hypot(dx, dy);
+    nx = s.x + (-ry/nl)*v*s.obstSide;
+    ny = s.y + ( rx/nl)*v*s.obstSide;
+    if (inObst(nx, ny, 4)) {
+      s.stuck = (s.stuck||0) + 1;
+      if (s.stuck > 20) { s.obstSide = -s.obstSide; s.stuck = 0; } // boxed in: try the other way
+      return;
+    }
+    s.stuck = 0;
+  }
+  s.x = Math.max(6, Math.min(W-6, nx));
+  s.y = Math.max(6, Math.min(H-6, ny));
+}
+
+function stepArrows(dt) {
+  for (let i = arrows.length-1; i >= 0; i--) {
+    const a = arrows[i];
+    if (a.tgt && a.tgt.alive) { a.tx = a.tgt.x; a.ty = a.tgt.y; }
+    const dx = a.tx - a.x, dy = a.ty - a.y, d = Math.hypot(dx, dy);
+    const v = 5 * dt;
+    a.life -= dt;
+    if (d <= v || a.life <= 0) {
+      // impact: hit target or nearest roman within a small radius
+      let victim = (a.tgt && a.tgt.alive) ? a.tgt : null;
+      if (!victim) {
+        for (const s of soldiers) if (s.alive && s.team==='roman' && Math.hypot(s.x-a.tx, s.y-a.ty) < 10) { victim = s; break; }
+      }
+      if (victim) {
+        applyHit(a.src || null, victim, a.dmg);
+      }
+      arrows.splice(i,1);
+    } else {
+      a.x += dx/d*v; a.y += dy/d*v;
+    }
+  }
+}
+
+function endBattle(romanWin) {
+  state = 'end';
+  const ov = document.getElementById('overlay');
+  const title = document.getElementById('ovtitle');
+  title.textContent = romanWin ? 'VICTORIA!' : 'DEFEATA';
+  title.className = romanWin ? 'win' : 'lose';
+  const tbl = document.getElementById('ovtable');
+  let html = '<tr><th>Unit</th><th>Strength</th><th>Dead</th><th>Fled</th><th>Standing</th><th>Kills</th></tr>';
+  units.forEach(u => {
+    const mem = soldiers.filter(s=>s.team==='roman' && s.type===u.type);
+    const dead = mem.filter(s=>!s.alive && !s.fled).length;
+    const fled = mem.filter(s=>s.fled).length;
+    const standing = mem.filter(s=>s.alive).length;
+    const kills = mem.reduce((a,s)=>a+(s.kills||0),0);
+    html += `<tr><td>${TYPES[u.type].label}<br><span style="color:#8a7a5a;font-size:11px">${u.formation.toUpperCase()}</span></td><td>${mem.length}</td><td>${dead}</td><td>${fled}</td><td>${standing}</td><td>${kills}</td></tr>`;
+  });
+  ['warrior','noble','archer'].forEach(t => {
+    const mem = soldiers.filter(s=>s.team==='gaul' && s.type===t);
+    if (!mem.length) return;
+    const dead = mem.filter(s=>!s.alive && !s.fled).length;
+    const fled = mem.filter(s=>s.fled).length;
+    const standing = mem.filter(s=>s.alive).length;
+    const kills = mem.reduce((a,s)=>a+(s.kills||0),0);
+    html += `<tr><td>${TYPES[t].label}s</td><td>${mem.length}</td><td>${dead}</td><td>${fled}</td><td>${standing}</td><td>${kills}</td></tr>`;
+  });
+  html += `<tr><td colspan="6" style="text-align:center;color:#8a7a5a">Difficulty: ${DIFFS[difficulty].label} &nbsp;-&nbsp; Fled men left the field and are not counted among the dead.</td></tr>`;
+  tbl.innerHTML = html;
+  document.getElementById('banner').textContent = romanWin
+    ? 'The field is yours. Rome triumphs!'
+    : 'The line is broken. The Eagles are lost.';
+  ov.style.display = 'flex';
+  draw();
+}
+
+/* ---------- drawing ---------- */
+function drawSoldier(s) {
+  const t = TYPES[s.type];
+  const x=s.x, y=s.y;
+  // body
+  ctx.fillStyle = t.color;
+  ctx.beginPath(); ctx.arc(x,y,4.5,0,7); ctx.fill();
+  ctx.strokeStyle = t.dark; ctx.lineWidth=1.2; ctx.stroke();
+  // shield in facing direction
+  const a = Math.atan2(s.diry, s.dirx);
+  ctx.fillStyle = t.shield;
+  ctx.fillRect(x+Math.cos(a)*5-2.5, y+Math.sin(a)*5-2.5, 5, 5);
+  // helmet glint
+  ctx.fillStyle = '#e8dcc0';
+  ctx.beginPath(); ctx.arc(x,y,1.5,0,7); ctx.fill();
+  if (s.flash>0) { ctx.fillStyle=`rgba(255,80,40,${s.flash/4})`; ctx.beginPath(); ctx.arc(x,y,7,0,7); ctx.fill(); }
+}
+
+function draw() {
+  // field
+  const g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#77875a'); g.addColorStop(1,'#5a6a45');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  // scattered ground detail (static pattern)
+  ctx.fillStyle='rgba(0,0,0,0.07)';
+  for (let i=0;i<60;i++){ const x=(i*137)%W, y=(i*89)%H; ctx.fillRect(x,y,8+i%5,3); }
+  // lake (obstacle) - impassable, troops must wade around it
+  ctx.save();
+  ctx.fillStyle='#4a7aa5';
+  ctx.beginPath(); ctx.ellipse(OBST.x, OBST.y, OBST.rx, OBST.ry, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle='#2d4a66'; ctx.lineWidth=3; ctx.stroke();
+  // shore highlight
+  ctx.strokeStyle='rgba(230,230,210,0.35)'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.ellipse(OBST.x, OBST.y, OBST.rx*0.92, OBST.ry*0.9, 0, 0, 7); ctx.stroke();
+  // ripples
+  ctx.strokeStyle='rgba(255,255,255,0.18)'; ctx.lineWidth=1.5;
+  [[-30,-15,20,8],[25,10,16,6],[-5,30,12,5],[40,-30,10,4]].forEach(([ox,oy,rx,ry])=>{
+    ctx.beginPath(); ctx.ellipse(OBST.x+ox, OBST.y+oy, rx, ry, 0, 0, 7); ctx.stroke();
+  });
+  ctx.fillStyle='#e8dcc0'; ctx.font='italic 11px Georgia'; ctx.textAlign='center';
+  ctx.fillText('Lacus', OBST.x, OBST.y - OBST.ry - 8);
+  ctx.textAlign='left';
+  ctx.restore();
+  if (state==='setup') {
+    // deployment zone
+    ctx.fillStyle='rgba(212,175,55,0.10)';
+    ctx.fillRect(0,0,DEPLOY_X,H);
+    ctx.setLineDash([8,6]);
+    ctx.strokeStyle='#d4af37'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(DEPLOY_X,0); ctx.lineTo(DEPLOY_X,H); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle='#d4af37'; ctx.font='italic 13px Georgia';
+    ctx.fillText('ROMAN DEPLOYMENT ZONE', 60, 22);
+    ctx.fillStyle='#a89878'; ctx.font='italic 12px Georgia';
+    ctx.fillText('Enemy warband musters beyond the stream \u2192', DEPLOY_X+40, H-12);
+    // ghost of formation under placed units
+    units.forEach(u => {
+      if (u.x===null) return;
+      const offs = formationOffsets(u.count, u.formation, 11);
+      ctx.fillStyle='rgba(0,0,0,0.25)';
+      offs.forEach(o => { ctx.beginPath(); ctx.arc(u.x+o.x,u.y+o.y,4.5,0,7); ctx.fill(); });
+      // unit standard: pole + banner + label with position info
+      const t = TYPES[u.type];
+      ctx.strokeStyle='#4a3a20'; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.moveTo(u.x,u.y-4); ctx.lineTo(u.x,u.y-26); ctx.stroke();
+      ctx.fillStyle=t.color;
+      ctx.fillRect(u.x+1,u.y-26,22,10);
+      ctx.fillStyle='#e8dcc0'; ctx.font='bold 11px Georgia';
+      ctx.fillText(t.label.toUpperCase()+' \u2691 '+u.formation.toUpperCase()+' ('+u.count+')', u.x-40, u.y-32);
+    });
+  }
+  // corpses
+  corpses.forEach(c => {
+    ctx.fillStyle = c.team==='roman' ? 'rgba(90,30,30,0.5)' : 'rgba(50,40,30,0.5)';
+    ctx.fillRect(c.x-3.5,c.y-1.5,7,3);
+    ctx.fillRect(c.x-1.5,c.y-3.5,3,7);
+  });
+  soldiers.filter(s=>s.alive).forEach(drawSoldier);
+  // arrows in flight
+  arrows.forEach(a => {
+    const dx = a.tx-a.x, dy = a.ty-a.y, d = Math.hypot(dx,dy)||1;
+    ctx.strokeStyle='#e8dcc0'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(a.x - dx/d*7, a.y - dy/d*7); ctx.stroke();
+  });
+  // battle HUD
+  if (state!=='setup') {
+    const romans = soldiers.filter(s=>s.team==='roman'&&s.alive).length;
+    const gauls  = soldiers.filter(s=>s.team==='gaul'&&s.alive).length;
+    ctx.fillStyle='rgba(20,14,8,0.7)'; ctx.fillRect(W/2-140,8,280,26);
+    ctx.fillStyle='#e8dcc0'; ctx.font='bold 13px Georgia'; ctx.textAlign='center';
+    ctx.fillText(`ROMANS ${romans}   \u2694   GAULS ${gauls}`, W/2, 26);
+    ctx.textAlign='left';
+    // morale bars: how far each side is from routing (0 = rout)
+    const rM = Math.max(0, Math.min(1, (romans - 0.30*romanStart) / (0.70*romanStart)));
+    const gM = Math.max(0, Math.min(1, (gauls  - 0.45*gaulStart)  / (0.55*gaulStart)));
+    const bar = (x, label, frac, col) => {
+      ctx.fillStyle='rgba(20,14,8,0.7)'; ctx.fillRect(x,40,200,20);
+      ctx.fillStyle='#55432a'; ctx.fillRect(x+2,42,196,16);
+      ctx.fillStyle = frac < 0.25 ? '#c0392b' : col;
+      ctx.fillRect(x+2,42,196*frac,16);
+      ctx.fillStyle='#e8dcc0'; ctx.font='bold 10px Georgia';
+      ctx.fillText(label + ' MORALE', x+6, 54);
+    };
+    bar(16, 'ROMA', rM, '#d4af37');
+    bar(W-216, 'GALLIA', gM, '#7a8a9a');
+  }
+}
+
+buildSidebar();
+draw();
+</script>
+</body>
+</html>

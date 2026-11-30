@@ -1,0 +1,1061 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>⚔ Roma Bellïca – Campaign ⚔</title>
+<style>
+  :root { font-family: Georgia, 'Times New Roman', serif; }
+  * { box-sizing: border-box; user-select: none; }
+  html,body { margin:0; height:100%; background:#2b2118; color:#e8dcc8; overflow:hidden; }
+  #wrap { display:flex; flex-direction:column; height:100%; }
+  .screen { display:none; flex:1; overflow:auto; }
+  .screen.active { display:flex; }
+  h1,h2,h3 { font-weight:normal; letter-spacing:2px; }
+  .btn {
+    background:#7a1f1f; color:#f5e6c8; border:2px solid #d4af37; padding:10px 26px; font-size:18px;
+    cursor:pointer; font-family:inherit; letter-spacing:1px; border-radius:6px; min-width:230px; text-align:center;
+  }
+  .btn:hover:not(:disabled) { background:#9a2a2a; }
+  .btn:disabled { background:#4a3a2a; color:#7a6a4a; cursor:not-allowed; }
+  .btn.small { min-width:0; padding:6px 14px; font-size:14px; }
+  .panel { background:#3a2e1e; border:2px solid #8a6d3b; border-radius:8px; padding:16px 22px; box-shadow:0 4px 20px rgba(0,0,0,.5); }
+  /* menu */
+  #menu { align-items:center; justify-content:center; flex-direction:column; gap:14px;
+    background:radial-gradient(ellipse at 50% 30%, #3a2c1a 0%, #1a1410 65%); }
+  #menu h1 { font-size:52px; margin:0; color:#d4af37; text-shadow:0 2px 8px #000; }
+  #menu .sub { color:#a89878; margin:-6px 0 24px; letter-spacing:3px; font-style:italic; }
+  #highScoreLine { color:#8fd18f; letter-spacing:1px; }
+  .small { font-size:13px; color:#a89878; }
+  /* shop */
+  #shop { flex-direction:column; align-items:center; gap:12px; padding:18px; }
+  #shop h2 { margin:0; color:#d4af37; }
+  .shopRow { display:flex; gap:16px; flex-wrap:wrap; justify-content:center; }
+  .troopCard { width:230px; text-align:left; }
+  .enemyCard { width:100%; max-width:640px; border-color:#8b1a1a; }
+  /* battle */
+  #battle { flex-direction:column; align-items:center; padding:8px; overflow:auto; }
+  #battleHead { display:flex; align-items:center; gap:14px; width:100%; max-width:1160px; flex-wrap:wrap; }
+  #battleTitle { color:#d4af37; font-size:18px; letter-spacing:2px; }
+  #battleHead .sp { flex:1; }
+  #battleBody { display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap; justify-content:center; }
+  #board { background:#6b7a4a; border:4px solid #8a6d3b; box-shadow:0 0 0 3px #4a3a20, 0 8px 24px rgba(0,0,0,.5); cursor:default; }
+  #board.drop-ok { cursor: copy; }
+  #side { width:240px; display:flex; flex-direction:column; gap:8px; }
+  .card { background:#3a2e1e; border:2px solid #8a6d3b; border-radius:6px; padding:8px; }
+  .card h3 { font-size:14px; color:#d4af37; letter-spacing:1px; }
+  .card.draggable { cursor:grab; }
+  .card.placed { border-color:#d4af37; }
+  .squadRow {
+    display:flex; align-items:center; gap:6px; font-size:11px; color:#e8dcc0;
+    background:#4a3a26; border:1px solid #55432a; border-radius:4px;
+    padding:3px 6px; margin-top:4px; cursor:grab; white-space:nowrap;
+  }
+  .squadRow.placed { opacity:.6; cursor:pointer; }
+  .squadRow.sel { border-color:#d4af37; background:#55432a; }
+  .squadTag { color:#d4af37; font-weight:bold; }
+  .squadMen { flex:1; overflow:hidden; text-overflow:ellipsis; }
+  #deployallbtn { margin-top:4px; padding:8px; font-size:12px; letter-spacing:1px; background:#55432a; color:#e8dcc0; border:1px solid #8a6d3b; border-radius:5px; cursor:pointer; font-family:inherit; }
+  #deployallbtn:hover { background:#6b553a; }
+  .squadForm { color:#c9b98a; letter-spacing:1px; font-size:10px; }
+  .stats { font-size:11px; color:#bfae8a; margin:3px 0; }
+  .formrow { display:flex; gap:4px; margin-top:5px; }
+  .fbtn { flex:1; font-size:10px; padding:4px 2px; background:#55432a; color:#e8dcc0; border:1px solid #8a6d3b; border-radius:3px; cursor:pointer; font-family:inherit; }
+  .fbtn.active { background:#d4af37; color:#2b2118; font-weight:bold; }
+  #playbtn { margin-top:4px; padding:12px; font-size:16px; font-weight:bold; letter-spacing:3px; background:#7a1f1f; color:#f5e6c8; border:2px solid #d4af37; border-radius:6px; cursor:pointer; font-family:inherit; min-width:0; }
+  #playbtn:disabled { background:#4a3a2a; color:#7a6a4a; cursor:not-allowed; }
+  #banner { text-align:center; font-size:13px; min-height:18px; color:#c9b98a; margin-top:6px; width:100%; }
+  #overlay { position:fixed; inset:0; background:rgba(20,14,8,.85); display:none; align-items:center; justify-content:center; z-index:10; }
+  #overlay .ovpanel { background:#3a2e1e; border:3px solid #d4af37; border-radius:10px; padding:30px 50px; text-align:center; max-height:90vh; overflow:auto; }
+  #overlay h2 { font-size:42px; letter-spacing:6px; margin-bottom:14px; font-weight:normal; }
+  #overlay .win { color:#d4af37; } #overlay .lose { color:#c0392b; }
+  #overlay table { margin:0 auto 18px; border-collapse:collapse; font-size:14px; }
+  #overlay td, #overlay th { padding:4px 14px; border-bottom:1px solid #55432a; text-align:left; }
+  #overlay button { padding:10px 26px; font-size:14px; background:#d4af37; color:#2b2118; border:none; border-radius:5px; cursor:pointer; font-weight:bold; font-family:inherit; }
+  /* results */
+  #results { align-items:center; justify-content:center; flex-direction:column; gap:14px; }
+  .resTable { border-collapse:collapse; font-size:15px; }
+  .resTable td, .resTable th { padding:4px 16px; border-bottom:1px solid #4a3a26; text-align:left; }
+  .winTxt { color:#9fe09f; font-size:26px; letter-spacing:2px; }
+  .loseTxt { color:#e07f7f; font-size:26px; letter-spacing:2px; }
+  .legend { font-size:10px; color:#8a7a5a; margin-top:4px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+
+  <!-- MAIN MENU -->
+  <div id="menu" class="screen active">
+    <h1>⚔ Roma Bellïca ⚔</h1>
+    <div class="sub">C A M P A I G N &nbsp; P R O T O T Y P E</div>
+    <div id="highScoreLine"></div>
+    <button class="btn" onclick="newCampaign()">New Game</button>
+    <button class="btn" onclick="show('stats')">Stats &amp; High Scores</button>
+    <button class="btn" onclick="show('help')">How to Play</button>
+    <div class="small" style="max-width:520px;text-align:center;margin-top:10px">
+      Lead your legion through history's greatest enemies. Win battles, spend Victory Points
+      on fresh troops between battles, and survive as long as you can. Your final score is
+      recorded in the Hall of Fame.
+    </div>
+  </div>
+
+  <!-- STATS -->
+  <div id="stats" class="screen" style="flex-direction:column;align-items:center;justify-content:center;gap:14px">
+    <h2 style="color:#d4af37">📊 Hall of Fame</h2>
+    <div class="panel" id="hallOfFame" style="min-width:420px"></div>
+    <button class="btn" onclick="show('menu')">Back</button>
+  </div>
+
+  <!-- HELP -->
+  <div id="help" class="screen" style="flex-direction:column;align-items:center;justify-content:center;gap:14px">
+    <div class="panel" style="max-width:640px; line-height:1.6">
+      <h2 style="color:#d4af37;margin-top:0">How to Play</h2>
+      <p><b>Campaign:</b> Fight through Rome's historical enemies in escalating battles.
+      After each victory you earn <b>Victory Points (VP)</b>. Between battles, spend VP in the
+      Muster screen to recruit new squads. Survivors carry over; the dead do not return.</p>
+      <p><b>Battle:</b> Drag each unit card onto the field (left of the dashed line), or drag
+      placed units to move them. Pick a formation: <b>LINE</b> (shield wall: -35% damage while packed),
+      <b>COLUMN</b> (fast march: +35% speed until first contact), <b>WEDGE</b> (shock charge: +60% damage
+      in the opening seconds), <b>SKIRMISH</b> (loose rabble, everyone fights alone). Press <b>⚔ PLAY</b> –
+      the battle cannot be paused.</p>
+      <p><b>Morale:</b> Formations hold until ~20% strength remains, then scatter; below ~10% they run.
+      Broken formations shock nearby Roman units – but the Triarii are anchored and take half the shock.
+      Beware the lake in the centre: it splits the field.</p>
+      <p><b>Score:</b> Battle bonuses + banked VP. A lost battle ends the campaign and your score is
+      saved to the Hall of Fame.</p>
+    </div>
+    <button class="btn" onclick="show('menu')">Back</button>
+  </div>
+
+  <!-- MUSTER / SHOP -->
+  <div id="shop" class="screen">
+    <h2>🦅 Muster – Battle <span id="shopBattleNo"></span></h2>
+    <div class="panel enemyCard">
+      <h3 style="margin:0 0 6px;color:#e08a6a" id="enemyName"></h3>
+      <div id="enemyDesc" class="small"></div>
+      <div id="enemyComp" style="margin-top:6px;color:#d8c9a8;font-size:14px"></div>
+    </div>
+    <div class="panel" style="text-align:center">
+      <div>Victory Points: <b style="color:#d4af37" id="vpAmount"></b></div>
+      <div class="small">Score = battle bonuses + banked VP</div>
+    </div>
+    <div class="shopRow" id="shopCards"></div>
+    <div class="panel" style="max-width:560px;text-align:center">
+      <div style="margin-bottom:6px;color:#d8c9a8">Your Army (<span id="armyCount"></span> soldiers)</div>
+      <div id="armySummary" style="font-size:14px;color:#cbb894"></div>
+    </div>
+    <button class="btn" id="fightBtn" onclick="startDeployment()">⚔ Start Battle</button>
+    <button class="btn small" onclick="abandonRun()" style="border-color:#7a4444">Abandon Campaign (bank score)</button>
+  </div>
+
+  <!-- BATTLE -->
+  <div id="battle" class="screen">
+    <div id="battleHead">
+      <span id="battleTitle"></span>
+      <span class="sp"></span>
+      <button class="btn small" onclick="retreatFromBattle()" style="border-color:#7a4444">Retreat (lose battle)</button>
+    </div>
+    <div id="battleBody">
+      <canvas id="board" width="880" height="560"></canvas>
+      <div id="side"></div>
+    </div>
+    <div id="banner"></div>
+  </div>
+
+  <!-- RESULTS -->
+  <div id="results" class="screen"></div>
+
+</div>
+
+<div id="overlay"><div class="ovpanel">
+  <h2 id="ovtitle"></h2>
+  <table id="ovtable"></table>
+  <button id="ovbtn" onclick="closeOverlay()">Continue</button>
+</div></div>
+
+<script>
+'use strict';
+/* ============ HELPERS / SCREENS ============ */
+const $ = id => document.getElementById(id);
+function show(s){
+  document.querySelectorAll('.screen').forEach(e=>e.classList.remove('active'));
+  $(s).classList.add('active');
+  if (s==='stats') renderHallOfFame();
+  if (s==='menu') renderHighScoreLine();
+}
+function closeOverlay(){ $('overlay').style.display='none'; }
+
+/* ============ CAMPAIGN META ============ */
+const LS_KEY = 'romaBellicaCampaignScores';
+let scores = JSON.parse(localStorage.getItem(LS_KEY) || '[]');
+function renderHighScoreLine(){
+  const best = scores.length ? Math.max(...scores.map(s=>s.score)) : 0;
+  $('highScoreLine').textContent = scores.length ? `Best score: ${best}  ·  ${scores.length} campaign(s) recorded` : 'No campaigns recorded yet.';
+}
+function renderHallOfFame(){
+  const box = $('hallOfFame');
+  if (!scores.length){ box.innerHTML = '<p class="small">No campaigns recorded yet. Fight one!</p>'; }
+  else {
+    const sorted = [...scores].sort((a,b)=>b.score-a.score).slice(0,10);
+    box.innerHTML = '<table class="resTable"><tr><th></th><th>Date</th><th>Battles won</th><th>Score</th></tr>' + sorted.map((s,i)=>
+      `<tr><td>${i+1}.</td><td>${s.date}</td><td>${s.enemies}</td><td><b style="color:#d4af37">${s.score}</b></td></tr>`).join('') + '</table>';
+  }
+  if (!box.querySelector('.wipe')){
+    const b = document.createElement('button');
+    b.className='btn small wipe'; b.textContent='Clear Records';
+    b.style.cssText='margin-top:12px;border-color:#7a4444';
+    b.onclick=()=>{ scores=[]; localStorage.removeItem(LS_KEY); renderHallOfFame(); renderHighScoreLine(); };
+    box.appendChild(b);
+  }
+}
+function saveScore(finalScore){
+  scores.push({ score: finalScore, enemies: campaign.wins, date: new Date().toLocaleDateString() });
+  scores.sort((a,b)=>b.score-a.score); scores = scores.slice(0,20);
+  localStorage.setItem(LS_KEY, JSON.stringify(scores));
+}
+
+/* ============ TYPES (from the refined field-battle prototype) ============ */
+const TYPES = {
+  hastati:  { label:'Hastati',   color:'#4a8a3a', dark:'#2d5a20', hp:11, atk:2.3, speed:1.25, shield:'#c0392b', max:40, cost:80,  desc:'Young levies. Fast, aggressive, numerous.' },
+  principes:{ label:'Principes', color:'#3a6ea5', dark:'#22466b', hp:15, atk:3.0, speed:1.0,  shield:'#c0392b', max:30, cost:140, desc:'Veteran heavy infantry. The backbone of the line.' },
+  triarii:  { label:'Triarii',   color:'#8a5a3a', dark:'#5a3a22', hp:21, atk:3.4, speed:0.75, shield:'#a9853a', max:20, cost:200, desc:'Senior spearmen. Slow, near unbreakable.' },
+  // enemies
+  warrior:  { label:'Warrior',  color:'#7a7a72', dark:'#4a4a42', hp:8,  atk:1.7, speed:1.15, shield:'#6b4a3a', desc:'Tribal warband fighter.' },
+  noble:    { label:'Noble',    color:'#9a6a3a', dark:'#5a3a20', hp:15, atk:2.3, speed:0.95, shield:'#8a4a2a', desc:'Aristocratic retinue, well armed.' },
+  archer:   { label:'Archer',   color:'#5a6a4a', dark:'#3a4a2a', hp:6,  atk:1.4, speed:1.1,  shield:'#4a3a2a', desc:'Ranged skirmisher.' },
+  hoplite:  { label:'Hoplite',  color:'#4a6a8a', dark:'#2a4a6b', hp:14, atk:2.2, speed:0.9,  shield:'#6a8aaa', desc:'Classical spearmen in close order.' },
+  phalanx:  { label:'Phalangite',color:'#3a5a9a', dark:'#22466b', hp:17, atk:2.7, speed:0.8, shield:'#5a7aba', desc:'Macedonian pike phalanx.' },
+  elephant: { label:'Elephant', color:'#7a7a52', dark:'#4a4a32', hp:60, atk:6.0, speed:1.3, shield:'#8a8a5a', desc:'Tower-carrying war beast.' },
+  cavalry:  { label:'Cavalry',  color:'#8a4ab0', dark:'#5a2a6b', hp:14, atk:3.0, speed:2.0, shield:'#aa6aca', desc:'Fast shock horsemen.' },
+  horseArcher:{ label:'Horse Archer', color:'#40a090', dark:'#2a6a5a', hp:10, atk:1.6, speed:2.2, shield:'#5abaaa', desc:'Fast ranged rider.' },
+};
+const ROMAN_TYPES = ['hastati','principes','triarii'];
+
+// historical legion names, assigned to each new squad
+const LEGIONS = ['Legio V Alaudae','Legio XIII Gemina','Legio X Equestris','Legio III Gallica',
+  'Legio VI Ferrata','Legio XII Fulminata','Legio IV Macedonica','Legio II Augusta',
+  'Legio VIII Augusta','Legio XV Apollinaris','Legio XX Valeria Victrix','Legio I Germanica',
+  'Legio IX Hispana','Legio XI Claudia','Legio XVI Flavia Firma','Legio XIV Gemina',
+  'Legio VII Claudia','Legio XXII Deiotariana'];
+function romanNum(n){
+  const R = [[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']];
+  let out = '';
+  for (const [v,s] of R) while (n >= v){ out += s; n -= v; }
+  return out || 'I';
+}
+function squadName(s, ordinal){
+  const legion = LEGIONS[s.legionIdx % LEGIONS.length].replace('Legio ','');
+  const base = `${legion} ${TYPES[s.type].label}`;
+  return ordinal ? `${base} ${romanNum(ordinal)}` : base;
+}
+
+const CAMPAIGN = [
+  { name:'Gallic Raiders', desc:'Tribal warbands sweep over the northern frontier. Fierce charges, little armour.',
+    comp:[['warrior','line',36],['warrior','line',24],['noble','column',12]], terrain:'lake' },
+  { name:'Samnite Alliance', desc:'Mountain warriors of southern Italy, hardened by generations of hill warfare.',
+    comp:[['warrior','line',30],['warrior','skirmish',20],['noble','column',14]], terrain:'lake' },
+  { name:'Etruscan League', desc:'Old rivals field classical hoplite lines supported by archers.',
+    comp:[['hoplite','line',26],['warrior','skirmish',18],['archer','line',8]], terrain:'lake' },
+  { name:'Pyrrhus of Epirus', desc:'A Greek king with a professional phalanx – and his elephants.',
+    comp:[['phalanx','line',24],['elephant','column',3],['archer','line',8]], terrain:'lake' },
+  { name:'Carthaginian Host', desc:'Libyan spears, Numidian cavalry and Balearic archers.',
+    comp:[['hoplite','line',18],['cavalry','wedge',10],['archer','line',10],['noble','column',10]], terrain:'lake' },
+  { name:'Iberian Revolt', desc:'Lusitanian hill fighters – fast, cunning, deadly at ambush.',
+    comp:[['warrior','skirmish',30],['warrior','line',20],['cavalry','wedge',8],['archer','line',8]], terrain:'lake' },
+  { name:'Cimbri & Teutones', desc:'Germanic hordes pour across the Alps. Endless masses of frenzied warriors.',
+    comp:[['warrior','line',40],['warrior','line',24],['noble','column',16],['archer','line',10]], terrain:'lake' },
+  { name:'Parthian Shahanshah', desc:'Horse archers and cataphracts from the East. The field is a storm of arrows.',
+    comp:[['horseArcher','skirmish',12],['cavalry','wedge',12],['hoplite','line',10]], terrain:'lake' },
+  { name:'Mithridates of Pontus', desc:'A rich eastern king merging phalanx, horse archers and elephants.',
+    comp:[['phalanx','line',20],['elephant','column',4],['horseArcher','skirmish',8],['archer','line',10]], terrain:'lake' },
+  { name:'The Barcid Avengers', desc:'Carthage strikes back with everything: elephants, elite cavalry, veteran spears.',
+    comp:[['elephant','column',6],['cavalry','wedge',14],['phalanx','line',22],['archer','line',12]], terrain:'lake' },
+];
+function enemyFor(i){
+  if (i < CAMPAIGN.length) return CAMPAIGN[i];
+  // Endless escalation beyond the scripted campaign
+  const lvl = i - CAMPAIGN.length;
+  const pool = ['warrior','noble','archer','hoplite','phalanx','cavalry','horseArcher','elephant'];
+  const comp = [];
+  for (let k=0;k<3+Math.min(5,Math.floor(lvl/2));k++){
+    const t = pool[(lvl+k)%pool.length];
+    comp.push([t, k%2?'line':'wedge', 14+lvl*2+k*2]);
+  }
+  return { name:'Endless Foe '+(lvl+1), desc:'An ever-growing coalition of Rome\'s enemies.', comp, terrain:'lake' };
+}
+
+/* ============ CAMPAIGN FLOW ============ */
+let campaign = null;
+function newCampaign(){
+  campaign = {
+    battleIndex: 0, vp: 150, score: 0, wins: 0, kills: 0, losses: 0,
+    army: [ {type:'hastati', alive:40, legionIdx:0}, {type:'principes', alive:30, legionIdx:1}, {type:'triarii', alive:20, legionIdx:2} ],
+    nextLegion: 3,
+  };
+  showShop();
+}
+function showShop(){
+  show('shop');
+  const enemy = enemyFor(campaign.battleIndex);
+  $('shopBattleNo').textContent = campaign.battleIndex+1;
+  $('enemyName').textContent = 'Next enemy: ' + enemy.name;
+  $('enemyDesc').textContent = enemy.desc;
+  $('enemyComp').textContent = 'Enemy forces: ' + enemy.comp.map(([t,f,n])=>n+'× '+TYPES[t].label).join(', ');
+  $('vpAmount').textContent = campaign.vp;
+  const cards = $('shopCards'); cards.innerHTML='';
+  ROMAN_TYPES.forEach(name=>{
+    const t = TYPES[name];
+    const c = document.createElement('div');
+    c.className='panel troopCard';
+    c.innerHTML = `<h3 style="margin:0;color:${t.shield}">${t.label} squad</h3>
+      <div class="small">${t.desc}</div>
+      <div class="small">${t.max} men · HP ${t.hp} · ATK ${t.atk} · SPD ${t.speed}</div>
+      <div style="color:#d4af37;font-size:14px">Cost: ${t.cost} VP</div>`;
+    const b = document.createElement('button');
+    b.className='btn small'; b.textContent='Recruit squad';
+    b.disabled = campaign.vp < t.cost;
+    b.onclick = ()=>{ campaign.vp -= t.cost; campaign.army.push({type:name, alive:t.max, legionIdx: campaign.nextLegion++}); showShop(); };
+    c.appendChild(b);
+    cards.appendChild(c);
+  });
+  const men = campaign.army.reduce((a,s)=>a+s.alive,0);
+  $('armyCount').textContent = men;
+  $('armySummary').innerHTML = campaign.army.map(s=>`${TYPES[s.type].label}: <b>${s.alive}</b>/${TYPES[s.type].max}`).join(' · ') || 'No troops left!';
+  $('fightBtn').disabled = men === 0;
+}
+function abandonRun(){
+  if (confirm('Abandon the campaign and bank your score?')) endCampaign();
+}
+
+/* ============ BATTLE (refined field-battle prototype, campaign-wired) ============ */
+const canvas = document.getElementById('board'), ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const DEPLOY_X = 330; // right edge of deployment zone
+
+const FORM_INFO = {
+  line:     'LINE - shield wall: -35% damage taken while packed together.',
+  column:   'COLUMN - fast march: +35% speed until first contact.',
+  wedge:    'WEDGE - shock charge: +60% damage in the opening seconds of melee.',
+  skirmish: 'SKIRMISH - loose rabble: no formation perks, everyone fights alone.',
+};
+
+// lake in the middle of the field - troops must go around it
+const OBST = { x: W*0.56, y: H/2, rx: 100, ry: 75 };
+function inObst(x,y,b){ b = b || 0; const dx=(x-OBST.x)/(OBST.rx+b), dy=(y-OBST.y)/(OBST.ry+b); return dx*dx+dy*dy < 1; }
+
+let state = 'setup';       // setup | battle | end
+let units = [];            // player deployment entries (built from campaign.army)
+let enemyPlan = [];        // enemy composition for this battle
+let enemyLabel = 'GAULS';
+let soldiers = [], corpses = [], arrows = [], gaulStart = 0, romanStart = 0;
+let routed = { roman:false, gaul:false }, dragUnit = null, dragFromBoard = false, mouse = {x:0,y:0};
+let battleEnemyIdx = 0;
+
+function startDeployment(){
+  const enemy = enemyFor(campaign.battleIndex);
+  battleEnemyIdx = campaign.battleIndex;
+  enemyPlan = enemy.comp;
+  enemyLabel = enemy.name.split(' ')[0].toUpperCase();
+  state = 'setup';
+  // numerals only when two squads would otherwise share the same name
+  const nameCounts = {};
+  campaign.army.forEach(s => { const k = s.legionIdx+'|'+s.type; nameCounts[k] = (nameCounts[k]||0)+1; });
+  const nameSeen = {};
+  units = campaign.army.map((s,i)=>{
+    const k = s.legionIdx+'|'+s.type;
+    const ordinal = nameCounts[k] > 1 ? (nameSeen[k] = (nameSeen[k]||0)+1) : 0;
+    return { id:i, type:s.type, count:s.alive, formation: s.type==='triarii'?'column':'line',
+             x:null, y:null, squad:s, name: squadName(s, ordinal) };
+  });
+  soldiers = []; corpses = []; arrows = []; battleUnits = [];
+  routed = { roman:false, gaul:false };
+  selUnit = units.find(u=>u.x===null) || units[0] || null;
+  $('battleTitle').textContent = `⚔ Battle ${campaign.battleIndex+1}: Roma vs ${enemy.name}`;
+  $('banner').textContent = 'Deploy all your units inside the marked zone, then press PLAY. The battle cannot be paused.';
+  buildSidebar();
+  show('battle');
+  draw();
+}
+
+/* ---------- sidebar: squads grouped by type, one slim row per squad ---------- */
+let selUnit = null;
+function u_name(u){ return u.name || (TYPES[u.type].label + ' S' + (u.id+1)); }
+function deployAll(){
+  // default deployment in the triplex acies: hastati front, principes in support, triarii at the rear
+  const rows = { hastati: 265, principes: 170, triarii: 90 };
+  ROMAN_TYPES.slice().reverse().forEach(type => {          // triarii first so the front types get the remaining slots
+    const list = units.filter(u=>u.type===type && u.x===null);
+    list.forEach((u,i)=>{
+      const n = campaign.army.filter(s=>s.type===type).length;
+      u.x = rows[type];
+      u.y = H*(i+1)/(n+1);
+    });
+  });
+  selUnit = units.find(u=>u.x===null) || null;
+  buildSidebar(); draw();
+}
+function buildSidebar() {
+  const side = document.getElementById('side');
+  side.innerHTML = '';
+  const dcard = document.createElement('div');
+  dcard.className = 'card';
+  const d = enemyPlan.map(([t,,n])=>`${n} ${TYPES[t].label}s`).join(', ');
+  dcard.innerHTML = `<h3>Enemy Army</h3><div class="stats">${d}</div>`;
+  side.appendChild(dcard);
+  // group squads by type so a large army stays compact
+  const groups = {};
+  units.forEach(u => { (groups[u.type] = groups[u.type] || []).push(u); });
+  Object.entries(groups).forEach(([type, list]) => {
+    const t = TYPES[type];
+    const men = list.reduce((a,u)=>a+u.count,0);
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `<h3 style="display:flex;justify-content:space-between">
+        <span style="color:${t.shield}">${t.label}</span>
+        <span style="color:#c9b98a;font-size:11px">${list.length} squad${list.length>1?'s':''} · ${men} men</span></h3>
+      <div class="stats">${t.desc} ATK ${t.atk} · HP ${t.hp} · SPD ${t.speed}</div>`;
+    list.forEach(u => {
+      const row = document.createElement('div');
+      row.className = 'squadRow' + (u.x!==null?' placed':'') + (selUnit===u?' sel':'');
+      row.draggable = (state==='setup' && u.x===null);
+      row.title = u.x!==null ? (u.name+' - deployed. Drag it on the board to reposition') : (u.name+' - drag onto the deployment zone, or click to select');
+      row.innerHTML = `<span class="squadTag">${u.x!==null?'\u2691':'\u00b7'}</span>
+        <span class="squadMen">${u.name} · ${u.count}</span>
+        <span class="squadForm">${u.formation.toUpperCase()}</span>`;
+      row.ondragstart = e => {
+        if (state!=='setup') { e.preventDefault(); return; }
+        selUnit = u; dragUnit = u; dragFromBoard = false;
+        e.dataTransfer.setData('text/plain', 'unit'+u.id);
+      };
+      row.onclick = () => { if(state!=='setup')return; selUnit = u; buildSidebar(); };
+      card.appendChild(row);
+    });
+    side.appendChild(card);
+  });
+  // one shared formation bar for the currently selected squad
+  const fb = document.createElement('div');
+  fb.className = 'card';
+  if (selUnit) {
+    fb.innerHTML = `<div class="stats" style="color:#d4af37">${u_name(selUnit)} - ${FORM_INFO[selUnit.formation]}</div><div class="formrow"></div>`;
+    const row = fb.querySelector('.formrow');
+    ['line','column','wedge','skirmish'].forEach(f => {
+      const b = document.createElement('button');
+      b.className = 'fbtn' + (selUnit.formation===f ? ' active' : '');
+      b.textContent = f.toUpperCase();
+      b.onclick = (e) => { e.stopPropagation(); if(state!=='setup')return; selUnit.formation=f; buildSidebar(); };
+      row.appendChild(b);
+    });
+  } else {
+    fb.innerHTML = '<div class="stats">Click a squad to select it.</div>';
+  }
+  side.appendChild(fb);
+  if (units.some(u=>u.x===null) && state==='setup') {
+    const da = document.createElement('button');
+    da.id = 'deployallbtn';
+    da.innerHTML = '\u2691 Deploy All <span style="font-size:10px">(triplex acies)</span>';
+    da.onclick = deployAll;
+    side.appendChild(da);
+  }
+  const play = document.createElement('button');
+  play.id = 'playbtn';
+  play.innerHTML = '&#9876; PLAY';
+  play.disabled = !(units.every(u=>u.x!==null));
+  play.onclick = startBattle;
+  side.appendChild(play);
+  if (state === 'setup') draw();
+}
+let dropped = false;
+
+/* ---------- formations ---------- */
+function formationOffsets(n, formation, spacing) {
+  const pts = [];
+  if (formation === 'column') {
+    const rank = Math.max(4, Math.round(Math.sqrt(n*1.8)));
+    for (let i=0;i<n;i++){ const c=Math.floor(i/rank), r=i%rank; pts.push({x: -c*spacing*0.8, y:(r-(rank-1)/2)*spacing}); }
+  } else if (formation === 'wedge') {
+    const rows = Math.ceil((Math.sqrt(8*n+1)-1)/2);
+    let i=0;
+    for (let r=rows; r>=1 && i<n; r--) for (let k=0;k<r && i<n;k++,i++) pts.push({x:-(rows-r)*spacing*0.9, y:(k-(r-1)/2)*spacing});
+  } else if (formation === 'skirmish') {
+    for (let i=0;i<n;i++) { const r = spacing*1.3*Math.sqrt(i+0.5), a = i*2.39996; pts.push({x:Math.cos(a)*r, y:Math.sin(a)*r}); }
+  } else { // line
+    const rank = Math.max(8, Math.round(Math.sqrt(n*0.55)));
+    for (let i=0;i<n;i++){ const c=Math.floor(i/rank), r=i%rank; pts.push({x: -c*spacing*0.8, y:(r-(rank-1)/2)*spacing}); }
+  }
+  return pts;
+}
+
+/* ---------- board events ---------- */
+function canvasPos(e){ const r=canvas.getBoundingClientRect(); return { x:(e.clientX-r.left)*(W/r.width), y:(e.clientY-r.top)*(H/r.height) }; }
+
+canvas.addEventListener('dragover', e => { e.preventDefault(); const p=canvasPos(e); canvas.className = (state==='setup' && dragUnit && p.x<DEPLOY_X) ? 'drop-ok':''; });
+canvas.addEventListener('dragleave', ()=> canvas.className='');
+canvas.addEventListener('drop', e => {
+  e.preventDefault(); canvas.className='';
+  if (state!=='setup' || !dragUnit) return;
+  const p = canvasPos(e);
+  if (p.x < DEPLOY_X && p.x>30 && p.y>30 && p.y<H-30) { dragUnit.x=p.x; dragUnit.y=p.y; dropped=true; buildSidebar(); draw(); }
+  dragUnit=null;
+});
+let boardDragId = null;
+canvas.addEventListener('mousedown', e => {
+  if (state!=='setup') return;
+  const p = canvasPos(e);
+  const u = units.find(u => u.x!==null && Math.hypot(u.x-p.x,u.y-p.y) < 45);
+  if (u) { boardDragId = u.id; }
+});
+canvas.addEventListener('mousemove', e => {
+  const p = canvasPos(e); mouse = p;
+  if (boardDragId!==null) { const u=units.find(u=>u.id===boardDragId); if(u){u.x=p.x;u.y=Math.max(40,Math.min(H-40,p.y)); if(u.x>=DEPLOY_X) u.x=DEPLOY_X-10; if(u.x<30)u.x=30;} draw(); }
+});
+canvas.addEventListener('mouseup', ()=> { if(boardDragId!==null) draw(); boardDragId=null; });
+
+/* ---------- battle ---------- */
+function mkSoldier(team, type, x, y, formation) {
+  const t = TYPES[type];
+  return { team, type, x, y, hp:t.hp + Math.random()*3, atk:t.atk, speed:t.speed, alive:true, cd:0, dirx:1, diry:0, flash:0, obstSide:null, stuck:0,
+           formation: formation || null, combatT:0, everMelee:false, fled:false, free:false, kills:0, slot:null, unitRef:null, flee:false };
+}
+
+function alliesNear(s) {
+  let c = 0;
+  for (const a of soldiers) {
+    if (a !== s && a.alive && a.team === s.team && Math.hypot(a.x-s.x, a.y-s.y) < 15) c++;
+  }
+  return c;
+}
+
+function applyHit(att, def, base) {
+  let dmg = base;
+  if (att && att.formation === 'wedge' && att.combatT < 120) dmg *= 1.6;
+  if (def.formation === 'line' && alliesNear(def) >= 2) dmg *= 0.65;
+  if (att && att.team === 'gaul' && att.formation === 'skirmish') dmg *= 1.25;
+  def.hp -= dmg;
+  if (att) att.flash = 4;
+  if (def.hp <= 0) {
+    def.alive = false; corpses.push({x:def.x, y:def.y, t:1, team:def.team});
+    if (att) att.kills = (att.kills || 0) + 1;
+    if (def.unitRef) def.unitRef.morale -= def.unitRef.moralePerDeath;
+  }
+}
+
+let battleUnits = [];
+function spawnUnit(team, type, formation, x, y, n, mirror) {
+  // campaign escalation: later enemies are tougher
+  let hpMul = 1, atkMul = 1;
+  if (team === 'gaul') { hpMul = 1 + battleEnemyIdx*0.07; atkMul = 1 + battleEnemyIdx*0.05; }
+  const offs = formationOffsets(n, formation, 11);
+  const bu = { team, type, formation, members: [], mover: {x, y, obstSide:null, stuck:0}, dissolved:false };
+  offs.forEach(o => {
+    const slot = { dx: (mirror ? -o.x : o.x), dy: o.y };
+    const s = mkSoldier(team, type, x + slot.dx, y + slot.dy, formation);
+    s.hp = s.hpMax = s.hp * hpMul; s.atk = s.atk * atkMul;
+    s.slot = slot; s.unitRef = bu;
+    bu.members.push(s); soldiers.push(s);
+  });
+  bu.slots = bu.members.map(m => m.slot);
+  const isTri = (team === 'roman' && type === 'triarii');
+  bu.fleeFrac = isTri ? 0.05 : 0.10;
+  bu.breakFrac = isTri ? 0.10 : 0.20;
+  bu.morale = 100;
+  bu.moralePerDeath = 100 / ((1 - bu.fleeFrac) * n);
+  battleUnits.push(bu);
+  return bu;
+}
+
+function startBattle() {
+  state = 'battle';
+  soldiers = []; corpses = []; arrows = []; battleUnits = [];
+  routed = { roman:false, gaul:false };
+  units.forEach(u => { u.bu = spawnUnit('roman', u.type, u.formation, u.x, u.y, u.count, false); });
+  // enemy army from the campaign plan, stacked along the right edge
+  const n = enemyPlan.length;
+  enemyPlan.forEach(([type, form, count], i) => {
+    const y = n === 1 ? H/2 : 90 + i*(H-180)/(n-1);
+    const x = W - 110 - (i%2)*40;
+    spawnUnit('gaul', type, form, x, y, count, true);
+  });
+  // enemies deploy in formation but fight as individuals (skirmish) once battle begins;
+  // close-order enemies (hoplite/phalanx/elephant) keep formation
+  battleUnits.filter(bu => bu.team==='gaul' && !['hoplite','phalanx','elephant'].includes(bu.type)).forEach(bu => {
+    bu.dissolved = true;
+    bu.members.forEach(m => { m.formation = 'skirmish'; m.free = true; });
+  });
+  // ranged free agents (archers / horse archers)
+  soldiers.filter(s => s.team==='gaul' && (s.type==='archer' || s.type==='horseArcher')).forEach(s => {
+    s.ranged = true; s.free = true;
+    if (s.unitRef) { s.unitRef.members = s.unitRef.members.filter(m=>m!==s); }
+    s.range = s.type==='horseArcher' ? 230 : 270;
+    s.arrowCd = 40 + Math.random()*60;
+    s.speed = TYPES[s.type].speed;
+  });
+  const hasRanged = soldiers.some(s=>s.ranged);
+  $('banner').textContent = hasRanged
+    ? 'Beware - enemy skirmishers hold their flank. The lake in the centre splits the field.'
+    : 'The horns sound! The lines are committed - there is no recall now.';
+  gaulStart = soldiers.filter(s=>s.team==='gaul').length;
+  romanStart = soldiers.filter(s=>s.team==='roman').length;
+  buildSidebar();
+  requestAnimationFrame(loop);
+}
+
+let last = null;
+function loop(ts) {
+  if (last===null) last=ts;
+  const dt = Math.min(50, ts-last)/16.67; last=ts;
+  step(dt);
+  stepArrows(dt);
+  draw();
+  const romans = soldiers.filter(s=>s.team==='roman'&&s.alive).length;
+  const gauls  = soldiers.filter(s=>s.team==='gaul' &&s.alive).length;
+  if (romans===0 || gauls===0) { endBattle(romans>0); return; }
+  if (state==='battle') requestAnimationFrame(loop);
+}
+
+function step(dt) {
+  if (routed.gaul || routed.roman) {
+    battleUnits.forEach(bu => {
+      if (routed[bu.team] && !bu.dissolved) {
+        bu.dissolved = true;
+        bu.members.forEach(m => { if (m.alive) { m.formation='skirmish'; m.free = true; } });
+      }
+    });
+  }
+
+  // PASS 1: coherent units advance and fight as formations
+  for (const bu of battleUnits) {
+    if (bu.dissolved) continue;
+    const aliveM = bu.members.filter(m=>m.alive);
+    if (aliveM.length <= bu.members.length * bu.fleeFrac || (bu.team==='roman' && bu.morale <= 0)) {
+      bu.dissolved = true;
+      aliveM.forEach(m => { m.formation = 'skirmish'; m.free = true; m.flee = true; });
+      document.getElementById('banner').textContent = 'A unit\'s nerve fails - they run for the edge!';
+      continue;
+    }
+    if (aliveM.length <= bu.members.length * bu.breakFrac) {
+      bu.dissolved = true;
+      aliveM.forEach(m => { m.formation = 'skirmish'; m.free = true; m.flee = (bu.morale <= 0); });
+      battleUnits.forEach(u2 => {
+        if (u2 === bu || u2.team !== 'roman' || u2.dissolved) return;
+        const d = Math.hypot(u2.mover.x-bu.mover.x, u2.mover.y-bu.mover.y);
+        const anchor = (u2.type === 'triarii') ? 0.5 : 1;
+        u2.morale -= (d < 200 ? 30 : 12) * anchor;
+      });
+      document.getElementById('banner').textContent = 'A formation is broken - the survivors scatter!';
+      continue;
+    }
+    let best=null, bd=1e9;
+    for (const e of soldiers) {
+      if (!e.alive || e.team===bu.team) continue;
+      const d = (e.x-bu.mover.x)**2 + (e.y-bu.mover.y)**2;
+      if (d<bd) { bd=d; best=e; }
+    }
+    if (!best) continue;
+    bu.mover.rockT = inObst(bu.mover.x, bu.mover.y, 20) ? (bu.mover.rockT||0)+dt : 0;
+    if (bu.mover.rockT > 60) { bu.mover.obstSide = Math.random()<0.5 ? 1 : -1; bu.mover.rockT = 0; }
+    const dist = Math.sqrt(bd);
+    if (dist > 8) {
+      const slow = Math.min(...aliveM.map(m=>m.speed));
+      const march = bu.formation === 'column' ? 1.35 : 1;
+      const ang = Math.atan2(best.y-bu.mover.y, best.x-bu.mover.x);
+      tryMove(bu.mover, Math.cos(ang)*slow*1.5*dt*march, Math.sin(ang)*slow*1.5*dt*march);
+    }
+    // FRONT-RANK ROTATION
+    if (dist <= 40) {
+      const slotsF = bu.slots.slice().sort((a,b)=>b.dx-a.dx);
+      const byFront = aliveM.slice().sort((a,b)=>b.slot.dx-a.slot.dx);
+      byFront.forEach((m,i)=>{ m.slot = slotsF[i] || m.slot; });
+    }
+    for (const m of aliveM) {
+      m.cd -= dt;
+      m.flash = Math.max(0, m.flash - dt*0.1);
+      const sx = bu.mover.x + m.slot.dx, sy = bu.mover.y + m.slot.dy;
+      let eb=null, ed=1e9;
+      for (const e of soldiers) {
+        if (!e.alive || e.team===bu.team) continue;
+        const d = (e.x-sx)**2 + (e.y-sy)**2;
+        if (d<ed) { ed=d; eb=e; }
+      }
+      if (eb && Math.sqrt(ed) <= 12) {
+        m.everMelee = true; m.combatT += dt;
+        m.dirx = eb.x-m.x; m.diry = eb.y-m.y;
+        if (m.cd <= 0) { m.cd = 30 + Math.random()*20; applyHit(m, eb, m.atk*(0.7+Math.random()*0.6)); }
+      } else {
+        const ddx=sx-m.x, ddy=sy-m.y, dl=Math.hypot(ddx,ddy);
+        if (dl > 2) {
+          const stepv = Math.min(dl, m.speed*2*dt);
+          m.dirx = ddx/dl; m.diry = ddy/dl;
+          tryMove(m, m.dirx*stepv, m.diry*stepv);
+        }
+      }
+    }
+  }
+
+  // BROKEN UNITS: scattered survivors flee too if morale later collapses
+  battleUnits.forEach(bu => {
+    if (bu.team === 'roman' && bu.dissolved && !bu.moraleFled && bu.morale <= 0) {
+      bu.moraleFled = true;
+      bu.members.forEach(m => { if (m.alive) { m.formation='skirmish'; m.free = true; m.flee = true; } });
+      document.getElementById('banner').textContent = 'The scattered survivors lose heart and run!';
+    }
+  });
+
+  // PASS 2: free agents
+  for (const s of soldiers) {
+    if (!s.alive || !s.free) continue;
+    let best=null, bd=1e9;
+    for (const e of soldiers) {
+      if (e.team===s.team || !e.alive) continue;
+      const d = (e.x-s.x)**2 + (e.y-s.y)**2;
+      if (d<bd) { bd=d; best=e; }
+    }
+    if (!best) continue;
+    s.cd -= dt;
+    s.flash = Math.max(0, s.flash - dt*0.1);
+
+    if ((routed[s.team] || s.flee) && !s.ranged) {
+      const dir = s.team === 'roman' ? -1 : 1;
+      s.dirx = dir; s.diry = 0;
+      tryMove(s, dir * s.speed * 2.2 * dt, (Math.random()-0.5)*s.speed*dt);
+      if (s.x <= 8 || s.x >= W-8) { s.alive = false; s.fled = true; }
+      continue;
+    }
+
+    // TARGET LOCK
+    s.retarget = (s.retarget === undefined ? 0 : s.retarget) - dt;
+    if (!s.tgt || !s.tgt.alive || s.retarget <= 0) { s.tgt = best; s.retarget = 600; }
+    const tgt = s.tgt;
+
+    // BREAKOUT WANDER around the lake
+    if (s.wanderT > 0) {
+      s.wanderT -= dt;
+      const v = s.speed * 1.4 * dt;
+      tryMove(s, Math.cos(s.wander)*v, Math.sin(s.wander)*v);
+      continue;
+    }
+    s.rockT = inObst(s.x, s.y, 16) ? (s.rockT || 0) + dt : 0;
+    if (s.rockT > 45) {
+      s.wander = (s.team==='roman' ? 0 : Math.PI) + (Math.random()-0.5)*1.6;
+      s.wanderT = 35;
+      s.rockT = 0;
+      s.obstSide = Math.random() < 0.5 ? 1 : -1;
+      s.retarget = 0;
+    }
+
+    const dist = Math.hypot(tgt.x - s.x, tgt.y - s.y);
+    if (s.ranged) {
+      s.dirx = -1; s.diry = 0;
+      if (dist < 70) {
+        const v = s.speed * 1.5 * dt;
+        tryMove(s, -s.speed*1.8*dt, (Math.random()-0.5)*v);
+      }
+      s.arrowCd -= dt;
+      if (s.arrowCd <= 0 && dist < s.range) {
+        s.arrowCd = 55 + Math.random()*50;
+        arrows.push({ x:s.x, y:s.y, tgt:tgt, tx:tgt.x, ty:tgt.y, dmg:s.atk*(0.8+Math.random()*0.8), life:120, src:s });
+      }
+      continue;
+    }
+    if (dist > 11) {
+      const jitter = (Math.random()-0.5)*0.25;
+      const ang = Math.atan2(tgt.y-s.y, tgt.x-s.x) + jitter;
+      s.dirx = Math.cos(ang); s.diry = Math.sin(ang);
+      const march = (s.formation === 'column' && !s.everMelee) ? 1.35 : 1;
+      const v = s.speed * 1.6 * dt * march;
+      tryMove(s, s.dirx*v, s.diry*v);
+    } else {
+      s.everMelee = true;
+      s.combatT += dt;
+      s.dirx = tgt.x-s.x; s.diry = tgt.y-s.y;
+      if (s.cd <= 0) {
+        s.cd = 30 + Math.random()*20;
+        applyHit(s, tgt, s.atk * (0.7 + Math.random()*0.6));
+      }
+    }
+  }
+  // rout checks
+  const aliveRomans = soldiers.filter(s=>s.alive && s.team==='roman').length;
+  const aliveGauls  = soldiers.filter(s=>s.alive && s.team==='gaul').length;
+  const banner = document.getElementById('banner');
+  if (!routed.gaul && aliveGauls < gaulStart * 0.45) { routed.gaul = true; banner.textContent = 'The enemy breaks - they are running!'; }
+  if (!routed.roman && aliveRomans < romanStart * 0.30) { routed.roman = true; banner.textContent = 'Discipline fails - the legion is breaking!'; }
+}
+
+function tryMove(s, dx, dy) {
+  if (s.obstSide !== null && !inObst(s.x, s.y, 20)) s.obstSide = null;
+  let nx = s.x + dx, ny = s.y + dy;
+  if (inObst(nx, ny, 6)) {
+    const rx = (s.x - OBST.x)/OBST.rx, ry = (s.y - OBST.y)/OBST.ry;
+    const nl = Math.hypot(rx, ry) || 1;
+    if (s.obstSide === null) {
+      const tx = -ry/nl, ty = rx/nl;
+      s.obstSide = (tx*dx + ty*dy >= 0) ? 1 : -1;
+    }
+    const v = Math.hypot(dx, dy);
+    nx = s.x + (-ry/nl)*v*s.obstSide;
+    ny = s.y + ( rx/nl)*v*s.obstSide;
+    if (inObst(nx, ny, 4)) {
+      s.stuck = (s.stuck||0) + 1;
+      if (s.stuck > 20) { s.obstSide = -s.obstSide; s.stuck = 0; }
+      return;
+    }
+    s.stuck = 0;
+  }
+  s.x = Math.max(6, Math.min(W-6, nx));
+  s.y = Math.max(6, Math.min(H-6, ny));
+}
+
+function stepArrows(dt) {
+  for (let i = arrows.length-1; i >= 0; i--) {
+    const a = arrows[i];
+    if (a.tgt && a.tgt.alive) { a.tx = a.tgt.x; a.ty = a.tgt.y; }
+    const dx = a.tx - a.x, dy = a.ty - a.y, d = Math.hypot(dx, dy);
+    const v = 5 * dt;
+    a.life -= dt;
+    if (d <= v || a.life <= 0) {
+      let victim = (a.tgt && a.tgt.alive) ? a.tgt : null;
+      if (!victim) {
+        for (const s of soldiers) if (s.alive && s.team==='roman' && Math.hypot(s.x-a.tx, s.y-a.ty) < 10) { victim = s; break; }
+      }
+      if (victim) applyHit(a.src || null, victim, a.dmg);
+      arrows.splice(i,1);
+    } else {
+      a.x += dx/d*v; a.y += dy/d*v;
+    }
+  }
+}
+
+/* ---------- end of battle -> campaign flow ---------- */
+function retreatFromBattle(){
+  if (state==='battle'){
+    // concede: all romans flee
+    soldiers.forEach(s=>{ if(s.team==='roman'&&s.alive){ s.free=true; s.flee=true; } });
+    routed.roman = true;
+    $('banner').textContent = 'The trumpet sounds retreat - the legion abandons the field!';
+  }
+}
+function endBattle(romanWin) {
+  state = 'end';
+  const enemy = enemyFor(campaign.battleIndex);
+  // survivors back into the army (standing + fled men live; the dead are gone)
+  const remaining = [];
+  units.forEach(u => {
+    const pool = u.bu ? u.bu.members : soldiers.filter(s=>s.team==='roman' && s.type===u.type);
+    const standing = pool.filter(s=>s.alive).length;
+    const fled = pool.filter(s=>s.fled).length;
+    u.squad.alive = Math.min(u.count, standing + fled);
+    if (u.squad.alive > 0) remaining.push(u.squad);
+  });
+  const enemyDead = soldiers.filter(s=>s.team==='gaul' && !s.alive && !s.fled).length;
+  const enemyFled = soldiers.filter(s=>s.team==='gaul' && s.fled).length;
+  const romanDead = soldiers.filter(s=>s.team==='roman' && !s.alive && !s.fled).length;
+  const romanFled = soldiers.filter(s=>s.team==='roman' && s.fled).length;
+  campaign.kills += enemyDead; campaign.losses += romanDead;
+  const vpEarned = romanWin ? Math.max(20, 60 + campaign.battleIndex*15 + enemyDead*2 - romanDead) : 0;
+  if (romanWin){
+    campaign.wins++;
+    campaign.vp += vpEarned;
+    campaign.score += 100 + campaign.battleIndex*25 + vpEarned;
+    campaign.battleIndex++;
+  }
+  campaign.army = remaining;
+
+  // overlay: the prototype's results table + campaign info
+  const title = document.getElementById('ovtitle');
+  title.textContent = romanWin ? 'VICTORIA!' : 'DEFEATA';
+  title.className = romanWin ? 'win' : 'lose';
+  const tbl = document.getElementById('ovtable');
+  let html = '<tr><th>Unit</th><th>Strength</th><th>Dead</th><th>Fled</th><th>Standing</th><th>Kills</th></tr>';
+  units.forEach(u => {
+    const mem = u.bu ? u.bu.members : soldiers.filter(s=>s.team==='roman' && s.type===u.type);
+    const dead = mem.filter(s=>!s.alive && !s.fled).length;
+    const fled = mem.filter(s=>s.fled).length;
+    const standing = mem.filter(s=>s.alive).length;
+    const kills = mem.reduce((a,s)=>a+(s.kills||0),0);
+    html += `<tr><td>${u_name(u)}<br><span style="color:#8a7a5a;font-size:11px">${u.formation.toUpperCase()}</span></td><td>${mem.length}</td><td>${dead}</td><td>${fled}</td><td>${standing}</td><td>${kills}</td></tr>`;
+  });
+  enemyPlan.forEach(([t,,]) => {
+    const mem = soldiers.filter(s=>s.team==='gaul' && s.type===t);
+    if (!mem.length) return;
+    const dead = mem.filter(s=>!s.alive && !s.fled).length;
+    const fled = mem.filter(s=>s.fled).length;
+    const standing = mem.filter(s=>s.alive).length;
+    const kills = mem.reduce((a,s)=>a+(s.kills||0),0);
+    html += `<tr><td>${TYPES[t].label}s</td><td>${mem.length}</td><td>${dead}</td><td>${fled}</td><td>${standing}</td><td>${kills}</td></tr>`;
+  });
+  html += `<tr><td colspan="6" style="text-align:center;color:#d4af37">
+    Enemy slain: ${enemyDead} &nbsp;·&nbsp; Roman dead: ${romanDead}
+    ${romanWin?` &nbsp;·&nbsp; VP earned: +${vpEarned}`:''}
+    &nbsp;·&nbsp; Score: ${campaign.score}</td></tr>`;
+  html += `<tr><td colspan="6" style="text-align:center;color:#8a7a5a;font-size:12px">
+    ${romanWin ? 'Fled men rallied and return to your army. Spend your VP wisely - the next enemy is stronger.'
+               : 'Your campaign has ended. Final score will be recorded.'}</td></tr>`;
+  tbl.innerHTML = html;
+  document.getElementById('ovbtn').textContent = romanWin ? 'Muster for next battle' : 'See final score';
+  document.getElementById('ovbtn').onclick = () => { closeOverlay(); romanWin ? showShop() : endCampaign(); };
+  document.getElementById('banner').textContent = romanWin
+    ? 'The field is yours. Rome triumphs!'
+    : 'The line is broken. The Eagles are lost.';
+  document.getElementById('overlay').style.display = 'flex';
+  draw();
+}
+
+function endCampaign(){
+  const finalScore = campaign.score + campaign.vp;
+  saveScore(finalScore);
+  $('results').innerHTML = `
+    <h2 style="color:#d4af37">🏛 Campaign Over</h2>
+    <div class="panel" style="min-width:400px">
+      <table class="resTable">
+        <tr><td>Battles won</td><td>${campaign.wins}</td></tr>
+        <tr><td>Enemies slain (total)</td><td>${campaign.kills}</td></tr>
+        <tr><td>Romans lost (total)</td><td>${campaign.losses}</td></tr>
+        <tr><td>Final score</td><td><b style="color:#d4af37;font-size:20px">${finalScore}</b></td></tr>
+      </table>
+    </div>
+    <button class="btn" onclick="show('menu')">Back to Menu</button>`;
+  renderHighScoreLine();
+  show('results');
+}
+
+/* ---------- drawing (from the refined prototype) ---------- */
+function drawSoldier(s) {
+  const t = TYPES[s.type];
+  const x=s.x, y=s.y;
+  ctx.fillStyle = t.color;
+  ctx.beginPath(); ctx.arc(x,y, s.type==='elephant'?8:4.5,0,7); ctx.fill();
+  ctx.strokeStyle = t.dark; ctx.lineWidth=1.2; ctx.stroke();
+  const a = Math.atan2(s.diry, s.dirx);
+  ctx.fillStyle = t.shield;
+  ctx.fillRect(x+Math.cos(a)*5-2.5, y+Math.sin(a)*5-2.5, 5, 5);
+  ctx.fillStyle = '#e8dcc0';
+  ctx.beginPath(); ctx.arc(x,y,1.5,0,7); ctx.fill();
+  if (s.flash>0) { ctx.fillStyle=`rgba(255,80,40,${s.flash/4})`; ctx.beginPath(); ctx.arc(x,y,7,0,7); ctx.fill(); }
+}
+
+function draw() {
+  const g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#77875a'); g.addColorStop(1,'#5a6a45');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(0,0,0,0.07)';
+  for (let i=0;i<60;i++){ const x=(i*137)%W, y=(i*89)%H; ctx.fillRect(x,y,8+i%5,3); }
+  // lake - depth gradient, sandy shore, animated ripples and shoreline reeds
+  ctx.save();
+  const t = performance.now()/1000;
+  // damp sand shore
+  ctx.fillStyle='#8a7a52';
+  ctx.beginPath(); ctx.ellipse(OBST.x, OBST.y+4, OBST.rx+12, OBST.ry+9, 0, 0, 7); ctx.fill();
+  ctx.fillStyle='#9a8a62';
+  ctx.beginPath(); ctx.ellipse(OBST.x, OBST.y+2, OBST.rx+7, OBST.ry+5, 0, 0, 7); ctx.fill();
+  // water body with depth gradient
+  const wg = ctx.createRadialGradient(OBST.x-OBST.rx*0.25, OBST.y-OBST.ry*0.25, OBST.rx*0.1, OBST.x, OBST.y, OBST.rx);
+  wg.addColorStop(0,'#7aa8c9'); wg.addColorStop(0.55,'#4a7aa5'); wg.addColorStop(1,'#2d4a66');
+  ctx.fillStyle = wg;
+  ctx.beginPath(); ctx.ellipse(OBST.x, OBST.y, OBST.rx, OBST.ry, 0, 0, 7); ctx.fill();
+  // clip further drawing to the lake
+  ctx.save();
+  ctx.beginPath(); ctx.ellipse(OBST.x, OBST.y, OBST.rx, OBST.ry, 0, 0, 7); ctx.clip();
+  // sun glint sweeping across the surface
+  const gx = OBST.x + Math.sin(t*0.4)*OBST.rx*0.45;
+  ctx.fillStyle='rgba(240,240,220,0.10)';
+  ctx.beginPath(); ctx.ellipse(gx, OBST.y-OBST.ry*0.2, OBST.rx*0.5, OBST.ry*0.22, 0, 0, 7); ctx.fill();
+  // animated expanding ripple rings
+  for (let k=0;k<3;k++){
+    const p = ((t*0.13 + k/3) % 1);
+    const rr = OBST.rx*0.15 + p*OBST.rx*0.75;
+    ctx.strokeStyle = `rgba(255,255,255,${0.22*(1-p)})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(OBST.x, OBST.y, rr, rr*OBST.ry/OBST.rx, 0, 0, 7); ctx.stroke();
+  }
+  // gentle wave strokes
+  ctx.strokeStyle='rgba(255,255,255,0.14)'; ctx.lineWidth=1.2;
+  for (let k=0;k<4;k++){
+    const wy = OBST.y - OBST.ry*0.6 + k*OBST.ry*0.4 + Math.sin(t*0.8+k)*2;
+    ctx.beginPath();
+    ctx.moveTo(OBST.x-OBST.rx, wy);
+    ctx.quadraticCurveTo(OBST.x, wy+4, OBST.x+OBST.rx, wy);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // shoreline reeds (deterministic placement)
+  ctx.strokeStyle='#4a6a35'; ctx.lineWidth=1.6;
+  [[-0.95,-0.55],[-0.7,-0.85],[-1.0,0.15],[0.82,-0.8],[1.02,0.35],[0.6,0.95],[-0.45,0.98]].forEach(([fx,fy])=>{
+    const bx = OBST.x + OBST.rx*fx*0.99, by = OBST.y + OBST.ry*fy*0.99;
+    for (let k=-1;k<=1;k++){
+      ctx.beginPath(); ctx.moveTo(bx+k*3, by);
+      ctx.quadraticCurveTo(bx+k*3+1, by-6, bx+k*4, by-11-Math.abs(k)*-2);
+      ctx.stroke();
+    }
+  });
+  // rim light on the near shore
+  ctx.strokeStyle='rgba(230,230,210,0.4)'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.ellipse(OBST.x, OBST.y, OBST.rx*0.93, OBST.ry*0.9, 0, 0, Math.PI*2); ctx.stroke();
+  ctx.strokeStyle='#2d4a66'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.ellipse(OBST.x, OBST.y, OBST.rx, OBST.ry, 0, 0, 7); ctx.stroke();
+  ctx.fillStyle='#e8dcc0'; ctx.font='italic 11px Georgia'; ctx.textAlign='center';
+  ctx.fillStyle='rgba(20,14,8,0.5)'; ctx.fillRect(OBST.x-24, OBST.y-OBST.ry-20, 48, 14);
+  ctx.fillStyle='#e8dcc0'; ctx.fillText('Lacus', OBST.x, OBST.y-OBST.ry-9);
+  ctx.textAlign='left';
+  ctx.restore();
+  if (state==='setup') {
+    ctx.fillStyle='rgba(212,175,55,0.10)';
+    ctx.fillRect(0,0,DEPLOY_X,H);
+    ctx.setLineDash([8,6]);
+    ctx.strokeStyle='#d4af37'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(DEPLOY_X,0); ctx.lineTo(DEPLOY_X,H); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle='#d4af37'; ctx.font='italic 13px Georgia';
+    ctx.fillText('ROMAN DEPLOYMENT ZONE', 60, 22);
+    ctx.fillStyle='#a89878'; ctx.font='italic 12px Georgia';
+    ctx.fillText('The enemy musters beyond the lake \u2192', DEPLOY_X+40, H-12);
+    units.forEach(u => {
+      if (u.x===null) return;
+      const offs = formationOffsets(u.count, u.formation, 11);
+      ctx.fillStyle='rgba(0,0,0,0.25)';
+      offs.forEach(o => { ctx.beginPath(); ctx.arc(u.x+o.x,u.y+o.y,4.5,0,7); ctx.fill(); });
+      const t = TYPES[u.type];
+      ctx.strokeStyle='#4a3a20'; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.moveTo(u.x,u.y-4); ctx.lineTo(u.x,u.y-26); ctx.stroke();
+      ctx.fillStyle=t.color;
+      ctx.fillRect(u.x+1,u.y-26,22,10);
+      ctx.fillStyle='#e8dcc0'; ctx.font='bold 11px Georgia';
+      ctx.fillText(t.label.toUpperCase()+' \u2691 '+u.formation.toUpperCase()+' ('+u.count+')', u.x-40, u.y-32);
+    });
+  }
+  corpses.forEach(c => {
+    ctx.fillStyle = c.team==='roman' ? 'rgba(90,30,30,0.5)' : 'rgba(50,40,30,0.5)';
+    ctx.fillRect(c.x-3.5,c.y-1.5,7,3);
+    ctx.fillRect(c.x-1.5,c.y-3.5,3,7);
+  });
+  soldiers.filter(s=>s.alive).forEach(drawSoldier);
+  arrows.forEach(a => {
+    const dx = a.tx-a.x, dy = a.ty-a.y, d = Math.hypot(dx,dy)||1;
+    ctx.strokeStyle='#e8dcc0'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(a.x - dx/d*7, a.y - dy/d*7); ctx.stroke();
+  });
+  if (state!=='setup') {
+    const romans = soldiers.filter(s=>s.team==='roman'&&s.alive).length;
+    const gauls  = soldiers.filter(s=>s.team==='gaul' &&s.alive).length;
+    ctx.fillStyle='rgba(20,14,8,0.7)'; ctx.fillRect(W/2-160,8,320,26);
+    ctx.fillStyle='#e8dcc0'; ctx.font='bold 13px Georgia'; ctx.textAlign='center';
+    ctx.fillText(`ROMANS ${romans}   \u2694   ${enemyLabel} ${gauls}`, W/2, 26);
+    ctx.textAlign='left';
+    const rM = Math.max(0, Math.min(1, (romans - 0.30*romanStart) / (0.70*romanStart)));
+    const gM = Math.max(0, Math.min(1, (gauls  - 0.45*gaulStart)  / (0.55*gaulStart)));
+    const bar = (x, label, frac, col) => {
+      ctx.fillStyle='rgba(20,14,8,0.7)'; ctx.fillRect(x,40,200,20);
+      ctx.fillStyle='#55432a'; ctx.fillRect(x+2,42,196,16);
+      ctx.fillStyle = frac < 0.25 ? '#c0392b' : col;
+      ctx.fillRect(x+2,42,196*frac,16);
+      ctx.fillStyle='#e8dcc0'; ctx.font='bold 10px Georgia';
+      ctx.fillText(label + ' MORALE', x+6, 54);
+    };
+    bar(16, 'ROMA', rM, '#d4af37');
+    bar(W-216, enemyLabel.slice(0,7), gM, '#7a8a9a');
+  }
+}
+
+renderHighScoreLine();
+</script>
+</body>
+</html>
